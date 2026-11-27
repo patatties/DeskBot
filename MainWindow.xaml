@@ -391,6 +391,17 @@
                                            Text="0 = no limit. A task stops before the next step once a limit is reached (one step can go slightly over). OpenRouter costs are exact; Anthropic costs are estimated from list prices. Subscriptions (Codex, Claude Code) are not counted. Also set a limit at the provider itself as a second safety net." />
                             </StackPanel>
                         </GroupBox>
+                        <GroupBox Header="Protection of API keys (secrets.dat)">
+                            <StackPanel>
+                                <TextBlock x:Name="KeyProtectionText" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button x:Name="SetPasswordButton" Content="Set password…" Click="SetPassword_Click" />
+                                    <Button x:Name="RemovePasswordButton" Content="Remove password" Click="RemovePassword_Click" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
+                                           Text="Without a password, keys are encrypted for your Windows account: only you, on this computer, can read them, and you never type anything. With a password, DeskBot asks for it at every start (AES-256, the password itself is never stored), and the .bot folder also works on another computer. Forget it and the saved keys are lost; you can then enter them again." />
+                            </StackPanel>
+                        </GroupBox>
                         <GroupBox Header="Privacy">
                             <StackPanel>
                                 <CheckBox x:Name="PrivacyCheck" FontWeight="SemiBold"

@@ -57,11 +57,26 @@ public partial class App : Application
 
         var startHidden = e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase) || config.StartMinimized;
 
+        // Password-protected keys stay locked during the update check (the public repository needs no token),
+        // so after an update the password is asked only once, by the new version.
+        var secrets = new SecretStore(home);
+
         Updater.CleanUpOldFiles();
         // Right after an update, don't check again (so a bad release can never cause a restart loop).
-        if (config.AutoUpdate && !justUpdated && await TryUpdateAsync(home, config, e.Args)) return;
+        if (config.AutoUpdate && !justUpdated && await TryUpdateAsync(home, config, secrets, e.Args)) return;
 
-        var window = new MainWindow(home, config, configWarning);
+        if (secrets.IsLocked)
+        {
+            var unlock = new Ui.UnlockWindow(secrets);
+            unlock.ShowDialog();
+            if (!unlock.Unlocked)
+            {
+                Shutdown(0);
+                return;
+            }
+        }
+
+        var window = new MainWindow(home, config, secrets, configWarning);
         MainWindow = window;
         if (!startHidden) window.Show();
     }
@@ -71,9 +86,9 @@ public partial class App : Application
     /// Returns true when the new version was started and this one shuts down. Any problem is written to
     /// .bot\logs\updates.log and DeskBot simply starts the current version.
     /// </summary>
-    private async Task<bool> TryUpdateAsync(BotHome home, BotConfig config, string[] args)
+    private async Task<bool> TryUpdateAsync(BotHome home, BotConfig config, SecretStore secrets, string[] args)
     {
-        var token = new SecretStore(home).Get(SecretStore.GitHubToken);
+        var token = secrets.Get(SecretStore.GitHubToken); // null while locked: fine for the public repository
         UpdateInfo? update;
         try
         {

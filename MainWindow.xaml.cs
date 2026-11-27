@@ -38,12 +38,12 @@ public partial class MainWindow : Window, IAgentHost
     private bool _loadingEditor;
     private bool _ignoreFileSelection;
 
-    public MainWindow(BotHome home, BotConfig config, string? configWarning)
+    public MainWindow(BotHome home, BotConfig config, SecretStore secrets, string? configWarning)
     {
         InitializeComponent();
         _home = home;
         _config = config;
-        _secrets = new SecretStore(home);
+        _secrets = secrets;
         _usage = new UsageTracker(home);
 
         _overlay = new RunningOverlay();
@@ -1335,6 +1335,56 @@ public partial class MainWindow : Window, IAgentHost
         GitHubTokenBox.Password = "";
         GitHubTokenStatus.Text = _secrets.Has(SecretStore.GitHubToken) ? "A token is saved." : "No token saved.";
         UpdateStatus.Text = $"This is DeskBot {Updater.CurrentVersion}.";
+        ShowKeyProtection();
+    }
+
+    private void ShowKeyProtection()
+    {
+        var withPassword = _secrets.IsPasswordProtected;
+        KeyProtectionText.Text = withPassword
+            ? "🔒 Your API keys are protected with your own password. DeskBot asks for it at every start."
+            : "Your API keys are encrypted for your Windows account (no password needed).";
+        SetPasswordButton.Content = withPassword ? "Change password…" : "Set password…";
+        RemovePasswordButton.Visibility = withPassword ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void SetPassword_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SetPasswordWindow { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Password is not { } password) return;
+        SetPasswordButton.IsEnabled = false;
+        SettingsResult.Text = "Encrypting the keys with your password…";
+        try
+        {
+            await Task.Run(() => _secrets.SetPassword(password)); // deriving the key takes a moment
+            SettingsResult.Text = "Your API keys are now protected with your password. DeskBot asks for it at the next start.";
+        }
+        catch (Exception ex)
+        {
+            SettingsResult.Text = $"Could not set the password: {ex.Message}";
+        }
+        finally
+        {
+            SetPasswordButton.IsEnabled = true;
+            ShowKeyProtection();
+        }
+    }
+
+    private void RemovePassword_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show("Remove the password? Your API keys are then encrypted for your Windows account again, " +
+                            "and DeskBot no longer asks for a password at start.", "DeskBot",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        try
+        {
+            _secrets.SetPassword(null);
+            SettingsResult.Text = "The password was removed. Your keys are encrypted for your Windows account again.";
+        }
+        catch (Exception ex)
+        {
+            SettingsResult.Text = $"Could not remove the password: {ex.Message}";
+        }
+        ShowKeyProtection();
     }
 
     /// <summary>"Check now": looks for a newer release and offers to install it (DeskBot restarts).</summary>

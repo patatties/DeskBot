@@ -53,7 +53,7 @@ While DeskBot is in control, a red banner is shown at the top of the screen.
 | Path | Contents |
 |---|---|
 | `config.json` | Settings |
-| `secrets.dat` | API key, encrypted with Windows DPAPI (only your account on this PC can read it) |
+| `secrets.dat` | API keys, encrypted for your Windows account (DPAPI), or with your own password (Settings) |
 | `instructions/*.md` | How the agent should behave. All files are given to the agent. |
 | `memory/*.md` | Facts about you and your apps. The agent adds notes here when it learns something. |
 | `skills/*.md` | Procedures that worked. The agent saves new ones and reuses them. |
@@ -216,7 +216,13 @@ Windows has only one mouse pointer, so the agent and you share it. With **Share 
 
 ### Passwords and keys
 
-- API keys are stored encrypted (Windows DPAPI) in `.bot\secrets.dat`, never in `config.json` or logs.
+- API keys are stored encrypted in `.bot\secrets.dat`, never in `config.json` or logs. Two choices
+  (Settings → Protection of API keys):
+  - **Windows account** (default): Windows DPAPI. Only your account on this computer can read them; nothing to type.
+  - **Your own password**: AES-256-GCM with a key derived from the password (PBKDF2-SHA256, 600,000 rounds, random
+    salt). The password is never stored. DeskBot asks for it at every start, before the main window opens (after the
+    update check, so an update never makes you type it twice). The `.bot` folder then also works on another computer.
+    Forgot it? "Forgot password…" deletes the saved keys so you can enter them again; nobody can recover them.
 - The agent never types passwords. When a login is needed it asks you, and you click **I'll do it myself**:
   DeskBot pauses, does not watch, and continues after you click **Done**.
 - The question window warns you, and asks for confirmation if your answer looks like a password.
