@@ -1,0 +1,207 @@
+# DeskBot
+
+A Windows program that lets an AI (Claude) operate your computer: it sees the screen,
+moves the mouse and types, under your normal user account. No administrator rights,
+no installation: one `DeskBot.exe` plus a `.bot` folder next to it.
+
+## Using it
+
+1. Put `DeskBot.exe` in a folder you own, for example `Documents\DeskBot`.
+2. Start it. The first time, it creates a `.bot` folder next to the exe.
+3. **Model** tab: choose a provider (see below), fill in what it asks, click **Save**, then **Test connection** / **Check**.
+4. **Run** tab: describe a task, for example *"Open Notepad and write a shopping list with milk, bread and eggs"*, and click **Start**.
+5. By default DeskBot asks before every action. Click **Allow**, **Deny**, or **Allow all for this task**.
+
+## AI providers
+
+| Provider | You need | Notes |
+|---|---|---|
+| Anthropic API key | Key from console.anthropic.com | Pay per use. Uses Claude's built-in computer-use tools. Fully standalone. |
+| OpenRouter API key | Key from openrouter.ai/keys | Pay per use. **Load models** lists every model that can see images and use tools. Strong vision models click most accurately. Fully standalone. |
+| Ollama (local) | Ollama running on this PC or in your network, with a model that can see images and use tools (e.g. `ollama pull qwen2.5vl:7b`) | Free and private: screenshots never leave your network. **Load models** shows which installed models are suitable. Set Ollama's context length to at least 32k. Local models click less accurately than large cloud models. |
+| Open WebUI | Your Open WebUI server address and an API key (Settings → Account → API keys) | Uses any model your Open WebUI offers (local Ollama models or connected APIs). Costs are only counted when the server reports them. |
+| ChatGPT subscription | OpenAI's **Codex** program, signed in with your ChatGPT account | Uses your ChatGPT usage limits. Needs Node.js + Codex on the PC (**Install…** button). |
+| Claude subscription | Anthropic's **Claude Code** program, signed in with your Claude account | Uses your Claude usage limits. Needs Claude Code on the PC (**Install…** button). |
+
+With the two subscription options, DeskBot never sees your login: you sign in to the official
+program yourself, DeskBot starts it for each task and offers it DeskBot's screen/mouse/keyboard
+tools (via MCP). Codex and Claude Code get no shell or file tools of their own for these runs.
+Approvals, blocked programs, the stop hotkey, memory, skills and logs work the same for every provider.
+Screenshots use a lot of your subscription allowance, so long tasks can reach the limit quickly.
+
+**Emergency stop:** press **Ctrl+Alt+Escape** at any time (changeable in Settings), or use the tray icon.
+While DeskBot is in control, a red banner is shown at the top of the screen.
+
+## Tabs
+
+| Tab | What it does |
+|---|---|
+| Run | Give a task, follow its activity, read the result, pause / resume, give a new direction. |
+| Model | Choose the provider and model, store API keys (encrypted for your Windows account), install / sign in to Codex or Claude Code. |
+| Memory & docs | Edit everything the agent knows: instructions, memory and skills in `.bot`. |
+| Settings | Safety mode, blocked programs, stop hotkey, limits, autostart. |
+| Logs | Every run, with its action log and screenshots. |
+
+## The `.bot` folder
+
+| Path | Contents |
+|---|---|
+| `config.json` | Settings |
+| `secrets.dat` | API key, encrypted with Windows DPAPI (only your account on this PC can read it) |
+| `instructions/*.md` | How the agent should behave. All files are given to the agent. |
+| `memory/*.md` | Facts about you and your apps. The agent adds notes here when it learns something. |
+| `skills/*.md` | Procedures that worked. The agent saves new ones and reuses them. |
+| `logs/` | One folder per run: `run.log` and screenshots. Removed after 14 days by default. |
+
+Files whose name starts with `_` are not given to the agent. Copy `DeskBot.exe` together
+with `.bot` to move a bot; on another PC or account, enter the API key again.
+
+## Limits (by Windows design)
+
+- No input into programs that run **as administrator** (Task Manager, installers, admin terminals).
+- No access to the lock screen, UAC prompts or Ctrl+Alt+Del.
+- Multiple screens: the agent works on one screen at a time (at full sharpness) and switches with its
+  `switch_screen` tool. Screen 1 is the main screen, the others are numbered left to right; the agent is told how they
+  are arranged. Settings → Behaviour can limit it to the main screen. Wide screens (ultrawide) keep at least
+  720 pixels of height in screenshots so text stays readable.
+- Runs on Windows 10 (1809 or newer) and Windows 11, 64-bit Intel/AMD and ARM.
+
+## Safety
+
+- Default mode asks before every action. The agent is also instructed to ask before sending, deleting,
+  paying, submitting or changing settings, and never to type passwords.
+- Text on screen is treated as data, not as instructions.
+- Programs in the blocked list (by default Task Manager, terminals, Registry Editor, password managers and DeskBot itself)
+  never receive input.
+- DeskBot's own windows are hidden from its screenshots.
+- Each request sends a screenshot of your main screen to the AI provider. Close anything you don't want sent.
+
+### Avatar
+
+While a task runs, a small robot appears in the bottom-right corner with a speech bubble:
+
+- **Main line** (stays until the next note): what the agent is working on and why, e.g. "Opening Settings to look
+  for the dark mode switch." With Claude Opus 5.5 / Sonnet 5.5 / Fable these are the model's own progress notes
+  (its reasoning itself stays hidden); other models are instructed to write one such sentence before each step.
+- **Small line**: the action of this moment ("Left-click at (512,300)", "deciding the next step…").
+- **Title**: the mood (thinking, working, waiting for you, question, done) and the step number.
+
+Its face and antenna colour follow the mood. It is click-through and invisible to the agent.
+Turn it off under Settings → Behaviour.
+
+### Web browser
+
+- **Always browse in a private / incognito window** (Settings → Web browser): the agent opens pages with its
+  `open_browser` tool, which starts your default browser privately (Edge InPrivate, Chrome / Brave / Vivaldi incognito,
+  Firefox private window, Opera private; Edge as fallback), and is told never to use a normal window.
+  Only http(s) addresses can be opened.
+- **This is enforced, not just requested.** Before every click, scroll or key press DeskBot checks the browser window
+  that receives the input. Allowed are only:
+  1. windows DeskBot itself opened privately (registered right after opening), plus their own dialogs and pop-ups;
+  2. windows that prove they are private through a marker the *browser* adds after its own name, in the window title
+     or in its own interface (e.g. Chrome's "… - Google Chrome (Incognito)"). Web page content is never used for this,
+     so a page cannot fake it.
+
+  Anything that can't be verified is refused, and the agent is told to open the page again with `open_browser`.
+  Clicking outside browsers (taskbar, Start, other apps) and Windows shortcuts (Windows key, Alt+Tab) stay possible.
+  Tested live: Edge InPrivate and Chrome incognito verified; a normal Chrome window refused; fake page titles refused.
+- **Cookie banners**: let the agent handle them itself (only necessary, or accept all), or have it ask you.
+
+### Reading windows as text
+
+The `read_window` tool reads the window in front through Windows UI Automation (the accessibility layer screen
+readers use). For a browser it returns the **whole page** as text in one go, including what is scrolled out of view,
+so the agent no longer scrolls through long lists with one screenshot per screen. Visible links, buttons and fields
+come with their position, so the agent can click them without a new screenshot. It works in your normal browser and
+in most other apps, needs no extension or debug port, never reads password fields, masks values that look like keys,
+and follows the same rules as input: blocked programs and (in private mode) non-private browser windows are refused.
+Apps that draw their own content (games, remote desktops) return little; then the agent uses screenshots.
+
+`window_screenshot` takes a screenshot of only the window in front: fewer pixels, so cheaper and sharper. It is offered
+to OpenRouter, Ollama, Open WebUI, Codex and Claude Code; the Anthropic API keeps full-screen screenshots, because
+Claude's computer tool assumes the screen size declared at the start.
+
+### Pause and resume
+
+Click the avatar (or **Pause** on the Run tab, or the tray menu) to pause. The agent finishes the action it is doing,
+then waits and makes no model calls. The DeskBot window opens with a **Resume** button. After resuming, the agent
+first looks at the screen again, because you may have changed things.
+
+### Giving a new direction
+
+- **While paused** (click the avatar): type a direction in the box under the result, e.g. "don't use the menu,
+  use the search box", and click **Resume**. Actions the agent had already planned are cancelled, and it continues
+  in the new direction after a fresh look at the screen. Works for every provider.
+- **After a task**: the same box appears with **Continue** (highlighted in orange when the task failed, was stopped
+  or hit a limit). With Anthropic and OpenRouter the agent continues the same conversation, so it remembers what it
+  did; with Codex and Claude Code it starts again with the original task, the previous result and your direction.
+
+### The AI pointer
+
+The agent has its own pointer: an arrow with a rotating rainbow neon outline. Before every click it glides to the
+target in 200 ms, and only then clicks, so you can follow what happens. When the computer is not shared with you,
+the real mouse glides along; when shared, only the AI arrow glides and your pointer jumps back right after the click.
+
+### Administrator windows
+
+Windows does not allow normal programs to click or type in windows that run as administrator (Device Manager,
+Task Manager, Registry Editor, installers, admin terminals). DeskBot detects such windows and tells the agent to ask
+you to do that step yourself, instead of losing its input. To let DeskBot control them, start DeskBot itself with
+"Run as administrator" (and remove the program from the blocked list), but be aware that the agent then has full
+administrator power over the computer.
+
+### Step limit
+
+Every 100 steps (actions: clicks, typing, screenshots, questions) DeskBot asks whether the agent may continue
+with another 100. It asks every time the count is reached; **Stop task** ends the task. The number is set on the
+Settings tab ("Ask to continue every … steps") and applies to all providers, including Codex and Claude Code.
+
+### Sharing the computer with the agent
+
+Windows has only one mouse pointer, so the agent and you share it. With **Share the computer** (Settings, on by default):
+
+- After each click, scroll or drag your pointer goes back to where you left it.
+- When you use the mouse or keyboard, the agent pauses (the banner turns orange) and continues once you
+  have stopped for 2 seconds (adjustable). It then looks at a fresh screenshot first, because the screen may have changed.
+- A purple **AI** ring shows where the agent acts. It is click-through and not visible to the agent.
+- DeskBot can tell your input from its own (Windows marks program input as "injected"). Input into DeskBot's
+  own windows, such as clicking Allow, does not count. In the mode "ask before every action" the pause check is
+  skipped, because you approve each step anyway.
+- Input is only watched while a task runs.
+
+### Passwords and keys
+
+- API keys are stored encrypted (Windows DPAPI) in `.bot\secrets.dat`, never in `config.json` or logs.
+- The agent never types passwords. When a login is needed it asks you, and you click **I'll do it myself**:
+  DeskBot pauses, does not watch, and continues after you click **Done**.
+- The question window warns you, and asks for confirmation if your answer looks like a password.
+- If the agent tries to type something that looks like a password or key, DeskBot always asks first (in every safety mode)
+  and hides it in the log.
+- API keys and labeled passwords ("password: …") are masked as `••••` in all logs.
+- **Privacy mode** (Settings): never save screenshots, delete logs after 1 day.
+- Tip: set a spending limit on your API keys (openrouter.ai/keys, or per workspace at console.anthropic.com).
+
+### Spending limits
+
+DeskBot records the cost of every model call in `.bot\usage\usage-yyyy-MM.jsonl` and checks three limits
+(Settings tab, in US dollars, 0 = no limit) before every step:
+
+| Limit | Default |
+|---|---|
+| Per task | $2 |
+| Per day | $10 |
+| Per month | $50 |
+
+When a limit is reached the task stops, and new tasks can't start until the limit is raised or the day/month changes.
+One step can go slightly over. OpenRouter costs are exact (reported by OpenRouter); Anthropic costs are estimated
+from list prices. The Run tab shows the cost of the running task, and today's and this month's totals.
+Under the avatar a small label shows the cost of this task and the total for this month at a glance; it turns
+orange from 80% of the task or month limit.
+Subscriptions (Codex, Claude Code) cost nothing per step and are not counted. Ollama runs locally and costs $0.
+Open WebUI does not always report costs; then the label says "Cost not reported".
+
+## Building (only needed to make a new DeskBot.exe)
+
+1. Install the .NET 10 SDK once: `winget install Microsoft.DotNet.SDK.10`
+2. Double-click `build.cmd`.
+3. The result is `dist\win-x64\DeskBot.exe` (and an ARM version in `dist\win-arm64`).

@@ -1,0 +1,387 @@
+<Window x:Class="DeskBot.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeskBot" Width="1040" Height="720" MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterScreen" FontSize="13"
+        Icon="pack://application:,,,/Assets/deskbot.ico">
+    <DockPanel>
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom" Background="#F2F2F2" BorderBrush="#DDD" BorderThickness="0,1,0,0" Padding="10,4">
+            <DockPanel>
+                <TextBlock x:Name="HotkeyText" DockPanel.Dock="Right" Foreground="#555" />
+                <TextBlock x:Name="StatusText" Foreground="#333" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <TabControl x:Name="Tabs" Margin="8">
+            <!-- ============ RUN ============ -->
+            <TabItem Header="  Run  ">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1*" MinWidth="320" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="1*" />
+                    </Grid.ColumnDefinitions>
+
+                    <DockPanel Grid.Column="0">
+                        <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Text="What should DeskBot do?" />
+                        <TextBox x:Name="TaskBox" DockPanel.Dock="Top" Height="90" Margin="0,4,0,6" AcceptsReturn="True"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 ToolTip="Describe the task. Ctrl+Enter starts it." />
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button x:Name="StartButton" Content="Start" Click="Start_Click" IsDefault="False" FontWeight="SemiBold" />
+                            <Button x:Name="PauseButton" Content="Pause" Click="Pause_Click" IsEnabled="False"
+                                    ToolTip="Pause the agent (you can also click the avatar)" />
+                            <Button x:Name="ResumeButton" Content="▶  Resume" Click="Resume_Click" Visibility="Collapsed"
+                                    FontWeight="SemiBold" Background="#E8F8EE" BorderBrush="#2E9E5B" />
+                            <Button x:Name="StopButton" Content="Stop" Click="Stop_Click" IsEnabled="False" />
+                            <TextBlock x:Name="ModeText" VerticalAlignment="Center" Foreground="#555" />
+                        </StackPanel>
+                        <TextBlock x:Name="CostText" DockPanel.Dock="Top" Foreground="#555" Margin="0,0,0,8" TextWrapping="Wrap" />
+                        <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Text="Activity" />
+                        <ListBox x:Name="LogList" Margin="0,4,0,0" FontFamily="Consolas" FontSize="12"
+                                 VirtualizingPanel.IsVirtualizing="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <!-- Right: the outcome, and a new direction for the agent -->
+                    <DockPanel Grid.Column="2">
+                        <!-- New direction: while paused (with Resume) or after a task (with Continue) -->
+                        <Border x:Name="DirectionPanel" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="0,10,0,0"
+                                Padding="10" CornerRadius="6" BorderThickness="1.5" BorderBrush="#C9B8FF" Background="#F7F3FF">
+                            <StackPanel>
+                                <TextBlock x:Name="DirectionLabel" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Text="Give DeskBot a new direction" />
+                                <TextBox x:Name="DirectionBox" Height="64" Margin="0,6,0,6" AcceptsReturn="True" TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto" FontSize="13"
+                                         ToolTip="For example: 'Don't use the menu, use the search box at the top.' Ctrl+Enter sends it." />
+                                <DockPanel>
+                                    <Button x:Name="ContinueButton" DockPanel.Dock="Right" Content="Continue with this direction" Margin="0"
+                                            Click="Continue_Click" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="DirectionHint" Foreground="#666" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Text="Result" />
+                        <TextBox x:Name="ResultBox" Margin="0,4,0,0" IsReadOnly="True" FontSize="14" Padding="8"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#FAFAFA" />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- ============ MODEL ============ -->
+            <TabItem Header="  Model  ">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="14" MaxWidth="680" HorizontalAlignment="Left">
+                        <GroupBox Header="AI provider">
+                            <StackPanel>
+                                <ComboBox x:Name="ProviderBox" Width="380" HorizontalAlignment="Left" SelectionChanged="ProviderBox_SelectionChanged">
+                                    <ComboBoxItem Tag="anthropic" Content="Anthropic API key (Claude)" />
+                                    <ComboBoxItem Tag="openrouter" Content="OpenRouter API key (choose from many models)" />
+                                    <ComboBoxItem Tag="ollama" Content="Ollama (local models, free)" />
+                                    <ComboBoxItem Tag="openwebui" Content="Open WebUI (your own server)" />
+                                    <ComboBoxItem Tag="codex" Content="ChatGPT subscription (via Codex)" />
+                                    <ComboBoxItem Tag="claude-code" Content="Claude subscription (via Claude Code)" />
+                                </ComboBox>
+                                <TextBlock x:Name="ProviderHint" Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </GroupBox>
+
+                        <!-- OpenRouter -->
+                        <StackPanel x:Name="OpenRouterPanel" Visibility="Collapsed">
+                            <GroupBox Header="Model">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ComboBox x:Name="OpenRouterModelBox" IsEditable="True" Width="420"
+                                                  SelectionChanged="OpenRouterModelBox_SelectionChanged" />
+                                        <Button x:Name="LoadModelsButton" Content="Load models" Click="LoadModels_Click" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="OpenRouterModelInfo" Style="{StaticResource Hint}"
+                                               Text="Click 'Load models' to list the models that can see images and use tools (needed to control the desktop)." />
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="Tip: strong vision models (Claude, GPT, Gemini) click most accurately. Small or free models often miss." />
+                                </StackPanel>
+                            </GroupBox>
+                            <GroupBox Header="OpenRouter API key">
+                                <StackPanel>
+                                    <PasswordBox x:Name="OpenRouterKeyBox" Width="420" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="OpenRouterKeyStatus" Style="{StaticResource Hint}" />
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="Create a key at openrouter.ai/keys. Stored encrypted in .bot\secrets.dat. Leave empty to keep the saved key." />
+                                </StackPanel>
+                            </GroupBox>
+                        </StackPanel>
+
+                        <!-- Ollama / Open WebUI (own server) -->
+                        <StackPanel x:Name="ServerPanel" Visibility="Collapsed">
+                            <GroupBox x:Name="ServerGroup" Header="Server">
+                                <StackPanel>
+                                    <TextBlock Text="Address" Margin="0,0,0,2" />
+                                    <TextBox x:Name="ServerUrlBox" Width="420" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="ServerUrlHint" Style="{StaticResource Hint}" />
+                                </StackPanel>
+                            </GroupBox>
+                            <GroupBox x:Name="ServerKeyGroup" Header="Open WebUI API key">
+                                <StackPanel>
+                                    <PasswordBox x:Name="ServerKeyBox" Width="420" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="ServerKeyStatus" Style="{StaticResource Hint}" />
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="Create a key in Open WebUI under Settings → Account → API keys. Stored encrypted in .bot\secrets.dat. Leave empty to keep the saved key." />
+                                </StackPanel>
+                            </GroupBox>
+                            <GroupBox Header="Model">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ComboBox x:Name="ServerModelBox" IsEditable="True" Width="420"
+                                                  SelectionChanged="ServerModelBox_SelectionChanged" />
+                                        <Button x:Name="LoadServerModelsButton" Content="Load models" Click="LoadServerModels_Click" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="ServerModelInfo" Style="{StaticResource Hint}" />
+                                    <TextBlock x:Name="ServerModelHint" Style="{StaticResource Hint}" />
+                                </StackPanel>
+                            </GroupBox>
+                        </StackPanel>
+
+                        <!-- Codex / Claude Code (subscriptions) -->
+                        <StackPanel x:Name="CliPanel" Visibility="Collapsed">
+                            <GroupBox x:Name="CliGroup" Header="Program">
+                                <StackPanel>
+                                    <TextBlock x:Name="CliStatus" TextWrapping="Wrap" Text="Click 'Check' to see if it is installed and signed in." />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button x:Name="CliCheckButton" Content="Check" Click="CliCheck_Click" />
+                                        <Button Content="Sign in" Click="CliSignIn_Click" />
+                                        <Button Content="Install…" Click="CliInstall_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="CliHint" Style="{StaticResource Hint}" Margin="0,8,0,0" />
+                                    <TextBlock Text="Model (optional)" Margin="0,6,0,2" />
+                                    <TextBox x:Name="CliModelBox" Width="260" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="CliModelHint" Style="{StaticResource Hint}" />
+                                    <TextBlock Text="Program path (optional, found automatically)" Margin="0,6,0,2" />
+                                    <TextBox x:Name="CliPathBox" Width="420" HorizontalAlignment="Left" />
+                                </StackPanel>
+                            </GroupBox>
+                        </StackPanel>
+
+                        <!-- Anthropic -->
+                        <StackPanel x:Name="AnthropicPanel">
+                        <GroupBox Header="Model">
+                            <StackPanel>
+                                <ComboBox x:Name="ModelBox" IsEditable="True" Width="300" HorizontalAlignment="Left">
+                                    <ComboBoxItem Content="claude-opus-5-5" />
+                                    <ComboBoxItem Content="claude-sonnet-5-5" />
+                                    <ComboBoxItem Content="claude-haiku-5-5" />
+                                    <ComboBoxItem Content="claude-fable-5-2" />
+                                </ComboBox>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="claude-opus-5-5 is recommended. Sonnet is faster and cheaper; Fable is the most capable and most expensive. You can also type another model ID." />
+                                <TextBlock Text="Effort" Margin="0,6,0,2" />
+                                <ComboBox x:Name="EffortBox" Width="140" HorizontalAlignment="Left">
+                                    <ComboBoxItem Content="low" />
+                                    <ComboBoxItem Content="medium" />
+                                    <ComboBoxItem Content="high" />
+                                    <ComboBoxItem Content="xhigh" />
+                                    <ComboBoxItem Content="max" />
+                                </ComboBox>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="How hard the model thinks per step. 'medium' suits most desktop tasks; higher is slower and costs more." />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="API key">
+                            <StackPanel>
+                                <PasswordBox x:Name="KeyBox" Width="420" HorizontalAlignment="Left" />
+                                <TextBlock x:Name="KeyStatus" Style="{StaticResource Hint}" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Create a key at console.anthropic.com. It is stored encrypted in .bot\secrets.dat and can only be read by your Windows account on this computer. Leave empty to keep the saved key." />
+                            </StackPanel>
+                        </GroupBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Save" Click="SaveModel_Click" FontWeight="SemiBold" />
+                            <Button x:Name="TestButton" Content="Test connection" Click="TestModel_Click" />
+                            <Button x:Name="RemoveKeyButton" Content="Remove saved key" Click="RemoveKey_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="TestResult" Style="{StaticResource Hint}" Margin="0,10,0,0" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ============ MEMORY & DOCS ============ -->
+            <TabItem Header="  Memory &amp; docs  ">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel Grid.Column="0">
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}"
+                                   Text="All .md files in instructions, memory and skills are given to the agent. Names starting with _ are skipped." />
+                        <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                            <Button Content="New…" Click="NewFile_Click" Margin="0,0,6,6" MinWidth="0" />
+                            <Button Content="Delete" Click="DeleteFile_Click" Margin="0,0,6,6" MinWidth="0" />
+                            <Button Content="Refresh" Click="RefreshFiles_Click" Margin="0,0,6,6" MinWidth="0" />
+                            <Button Content="Open folder" Click="OpenBotFolder_Click" Margin="0,0,6,6" MinWidth="0" />
+                        </WrapPanel>
+                        <ListBox x:Name="FilesList" SelectionChanged="FilesList_SelectionChanged" />
+                    </DockPanel>
+                    <DockPanel Grid.Column="2">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" x:Name="SaveFileButton" Content="Save" Click="SaveFile_Click"
+                                    IsEnabled="False" Margin="0" FontWeight="SemiBold" />
+                            <TextBlock x:Name="EditorTitle" VerticalAlignment="Center" FontWeight="SemiBold" />
+                        </DockPanel>
+                        <TextBox x:Name="EditorBox" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
+                                 FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto"
+                                 TextChanged="EditorBox_TextChanged" IsEnabled="False" />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- ============ SETTINGS ============ -->
+            <TabItem Header="  Settings  ">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="14" MaxWidth="700" HorizontalAlignment="Left">
+                        <GroupBox Header="Safety">
+                            <StackPanel>
+                                <RadioButton x:Name="ModeConfirmEach" GroupName="Mode" Content="Ask before every mouse or keyboard action (safest)" Margin="0,2" />
+                                <RadioButton x:Name="ModeConfirmKeyboard" GroupName="Mode" Content="Ask only before typing and key presses" Margin="0,2" />
+                                <RadioButton x:Name="ModeAutonomous" GroupName="Mode" Content="Autonomous: no approval per action" Margin="0,2" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="In every mode the agent is told to ask you before sending, deleting, paying or changing settings, and you can stop it any time with the stop hotkey." />
+                                <TextBlock Text="Never control these programs (process names, one per line):" Margin="0,8,0,2" />
+                                <TextBox x:Name="BlockedBox" Height="110" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Width="320" HorizontalAlignment="Left" />
+                                <TextBlock Text="Emergency stop hotkey:" Margin="0,8,0,2" />
+                                <TextBox x:Name="HotkeyBox" Width="200" HorizontalAlignment="Left" />
+                                <TextBlock Style="{StaticResource Hint}" Text="For example Ctrl+Alt+Escape or Ctrl+Shift+F12. Works even when DeskBot is in the background." />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="Agent">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="260" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="Ask to continue every … steps" VerticalAlignment="Center"
+                                           ToolTip="After this many actions DeskBot asks whether the agent may continue with the same number again. It asks every time." />
+                                <TextBox Grid.Row="0" Grid.Column="1" x:Name="MaxStepsBox" Width="80" HorizontalAlignment="Left" Margin="0,2" />
+                                <TextBlock Grid.Row="1" Text="Pause after each action (ms)" VerticalAlignment="Center" />
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="DelayBox" Width="80" HorizontalAlignment="Left" Margin="0,2" />
+                                <TextBlock Grid.Row="2" Text="Screenshot size (longest side, px)" VerticalAlignment="Center" />
+                                <TextBox Grid.Row="2" Grid.Column="1" x:Name="ShotSizeBox" Width="80" HorizontalAlignment="Left" Margin="0,2" />
+                                <TextBlock Grid.Row="3" Text="Keep logs (days, 0 = forever)" VerticalAlignment="Center" />
+                                <TextBox Grid.Row="3" Grid.Column="1" x:Name="RetentionBox" Width="80" HorizontalAlignment="Left" Margin="0,2" />
+                            </Grid>
+                        </GroupBox>
+                        <GroupBox Header="Web browser">
+                            <StackPanel>
+                                <CheckBox x:Name="PrivateBrowserCheck" FontWeight="SemiBold"
+                                          Content="Always browse in a private / incognito window" Margin="0,2" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="The agent opens web pages with its own browser tool, which starts your default browser in private mode (Edge InPrivate, Chrome / Brave incognito, Firefox private window), and is told never to use a normal window. No cookies or history are kept after the window closes." />
+                                <CheckBox x:Name="CookieCheck" Content="The agent may handle cookie banners itself" Margin="0,8,0,2" />
+                                <StackPanel Orientation="Horizontal" Margin="20,2,0,0">
+                                    <TextBlock Text="Choose:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <ComboBox x:Name="CookieChoiceBox" Width="230">
+                                        <ComboBoxItem Tag="reject" Content="Only necessary cookies (reject)" />
+                                        <ComboBoxItem Tag="accept" Content="Accept all cookies" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="20,2,0,0"
+                                           Text="When unchecked, the agent asks you what to click on a cookie banner." />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="Sharing the computer">
+                            <StackPanel>
+                                <CheckBox x:Name="ShareCheck" FontWeight="SemiBold"
+                                          Content="Share the computer with me while the agent works" Margin="0,2" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="After each click your mouse pointer goes back to where you left it. When you use the mouse or keyboard, the agent pauses and looks at the screen again before it continues. A purple 'AI' ring shows where the agent acts." />
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <TextBlock Text="Continue after I stop for" VerticalAlignment="Center" />
+                                    <TextBox x:Name="IdleBox" Width="40" Margin="6,0" />
+                                    <TextBlock Text="seconds" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="Spending limits (API keys)">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="260" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition /><RowDefinition /><RowDefinition />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="Maximum per task (USD)" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="TaskBudgetBox" Width="80" HorizontalAlignment="Left" Margin="0,2" />
+                                    <TextBlock Grid.Row="1" Text="Maximum per day (USD)" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="DailyBudgetBox" Width="80" HorizontalAlignment="Left" Margin="0,2" />
+                                    <TextBlock Grid.Row="2" Text="Maximum per month (USD)" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="MonthlyBudgetBox" Width="80" HorizontalAlignment="Left" Margin="0,2" />
+                                </Grid>
+                                <TextBlock x:Name="SpendText" FontWeight="SemiBold" Margin="0,8,0,0" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="0 = no limit. A task stops before the next step once a limit is reached (one step can go slightly over). OpenRouter costs are exact; Anthropic costs are estimated from list prices. Subscriptions (Codex, Claude Code) are not counted. Also set a limit at the provider itself as a second safety net." />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="Privacy">
+                            <StackPanel>
+                                <CheckBox x:Name="PrivacyCheck" FontWeight="SemiBold"
+                                          Content="Privacy mode: never save screenshots, delete logs after 1 day" Margin="0,2" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Screenshots are still sent to the AI provider while a task runs (it has to see the screen), but nothing is kept on disk. API keys and passwords are always masked in the logs." />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="Behaviour">
+                            <StackPanel>
+                                <CheckBox x:Name="AllScreensCheck" Content="Let the agent use all my screens (otherwise only the main screen)" Margin="0,2" />
+                                <CheckBox x:Name="AvatarCheck" Content="Show the DeskBot avatar with a speech bubble (bottom-right) while it works" Margin="0,2" />
+                                <CheckBox x:Name="LearningCheck" Content="Let the agent save what it learns (memory and skills)" Margin="0,2" />
+                                <CheckBox x:Name="MinimizeCheck" Content="Minimize this window while a task runs" Margin="0,2" />
+                                <CheckBox x:Name="ScreenshotsCheck" Content="Save screenshots in the logs" Margin="0,2" />
+                                <CheckBox x:Name="CloseToTrayCheck" Content="Closing the window keeps DeskBot running in the system tray" Margin="0,2" />
+                                <CheckBox x:Name="StartMinimizedCheck" Content="Start minimized to the tray" Margin="0,2" />
+                                <CheckBox x:Name="AutostartCheck" Content="Start DeskBot when I sign in to Windows" Margin="0,2" />
+                            </StackPanel>
+                        </GroupBox>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Save settings" Click="SaveSettings_Click" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <TextBlock x:Name="SettingsResult" Style="{StaticResource Hint}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ============ LOGS ============ -->
+            <TabItem Header="  Logs  ">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="300" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel Grid.Column="0">
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                            <Button Content="Refresh" Click="RefreshRuns_Click" />
+                            <Button Content="Open folder" Click="OpenRunFolder_Click" />
+                        </StackPanel>
+                        <ListBox x:Name="RunsList" SelectionChanged="RunsList_SelectionChanged" />
+                    </DockPanel>
+                    <TextBox Grid.Column="2" x:Name="RunLogBox" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
+                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

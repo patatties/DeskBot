@@ -1,0 +1,195 @@
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace DeskBot.Core;
+
+public enum SafetyMode
+{
+    /// <summary>Every mouse or keyboard action needs a click on "Allow".</summary>
+    ConfirmEach,
+    /// <summary>Mouse actions run freely; typing and key presses need approval.</summary>
+    ConfirmKeyboard,
+    /// <summary>No approval per action. The agent still asks before irreversible steps.</summary>
+    Autonomous,
+}
+
+/// <summary>Settings stored in .bot/config.json.</summary>
+public sealed class BotConfig
+{
+    /// <summary>anthropic | openrouter | ollama | openwebui | codex | claude-code</summary>
+    public string Provider { get; set; } = "anthropic";
+
+    /// <summary>Model for the Anthropic API.</summary>
+    public string Model { get; set; } = "claude-opus-5-5";
+    /// <summary>Effort for the Anthropic API: low | medium | high | xhigh | max</summary>
+    public string Effort { get; set; } = "medium";
+
+    /// <summary>OpenRouter model id, e.g. as listed by "Load models" on the Model tab.</summary>
+    public string OpenRouterModel { get; set; } = "";
+
+    /// <summary>Address of the Ollama server (runs models on this or another computer).</summary>
+    public string OllamaUrl { get; set; } = DefaultOllamaUrl;
+    /// <summary>Ollama model name, e.g. "qwen2.5vl:7b". Needs vision and tool support.</summary>
+    public string OllamaModel { get; set; } = "";
+
+    /// <summary>Address of the Open WebUI server; its API key is kept in secrets.dat.</summary>
+    public string OpenWebUiUrl { get; set; } = DefaultOpenWebUiUrl;
+    /// <summary>Model id as listed by Open WebUI.</summary>
+    public string OpenWebUiModel { get; set; } = "";
+
+    public const string DefaultOllamaUrl = "http://localhost:11434";
+    public const string DefaultOpenWebUiUrl = "http://localhost:3000";
+
+    /// <summary>Optional model for Codex; empty = Codex's own default.</summary>
+    public string CodexModel { get; set; } = "";
+    /// <summary>Optional full path to codex(.exe/.cmd); empty = find automatically.</summary>
+    public string CodexPath { get; set; } = "";
+
+    /// <summary>Optional model for Claude Code (e.g. "opus", "sonnet"); empty = its default.</summary>
+    public string ClaudeCodeModel { get; set; } = "";
+    /// <summary>Optional full path to claude(.exe); empty = find automatically.</summary>
+    public string ClaudeCodePath { get; set; } = "";
+
+    public SafetyMode SafetyMode { get; set; } = SafetyMode.ConfirmEach;
+    /// <summary>
+    /// Steps (actions) the agent may take before DeskBot asks the user whether to continue with
+    /// the same number again. Asked every time the count is reached.
+    /// </summary>
+    public int MaxSteps { get; set; } = 100;
+    /// <summary>Screenshots are scaled down so their longest side is at most this many pixels.</summary>
+    public int ScreenshotMaxLongEdge { get; set; } = 1280;
+    /// <summary>Pause after each mouse/keyboard action so the screen can update.</summary>
+    public int ActionDelayMs { get; set; } = 500;
+
+    /// <summary>Process names (without .exe) the agent may never send input to.</summary>
+    public List<string> BlockedProcesses { get; set; } =
+    [
+        "DeskBot", "Taskmgr", "regedit", "mmc", "cmd", "powershell", "pwsh", "WindowsTerminal",
+        "KeePass", "KeePassXC", "1Password", "Bitwarden",
+    ];
+
+    /// <summary>
+    /// Share the computer with the user: put the user's pointer back after each click, pause while the
+    /// user uses mouse or keyboard, and show the agent's own pointer.
+    /// </summary>
+    public bool ShareWithUser { get; set; } = true;
+    /// <summary>Seconds without user input before the agent continues.</summary>
+    public int UserIdleSeconds { get; set; } = 2;
+
+    /// <summary>Let the agent use every screen (it switches between them); false = main screen only.</summary>
+    public bool UseAllScreens { get; set; } = true;
+
+    /// <summary>Show the robot avatar with a speech bubble (bottom-right) while a task runs.</summary>
+    public bool ShowAvatar { get; set; } = true;
+
+    /// <summary>Web pages must be opened in a private / incognito browser window.</summary>
+    public bool BrowserPrivateMode { get; set; } = false;
+    /// <summary>The agent may handle cookie banners itself (otherwise it asks the user).</summary>
+    public bool HandleCookieBanners { get; set; } = true;
+    /// <summary>"reject" = only necessary cookies, "accept" = accept all.</summary>
+    public string CookieChoice { get; set; } = "reject";
+
+    public bool AllowLearning { get; set; } = true;
+    public bool MinimizeWhileRunning { get; set; } = true;
+    public bool CloseToTray { get; set; } = true;
+    public bool StartMinimized { get; set; } = false;
+    public bool SaveScreenshots { get; set; } = true;
+    public int LogRetentionDays { get; set; } = 14;
+    /// <summary>Spending limits in USD for API keys (0 = no limit). Subscriptions are not counted.</summary>
+    public decimal TaskBudgetUsd { get; set; } = 2m;
+    public decimal DailyBudgetUsd { get; set; } = 10m;
+    public decimal MonthlyBudgetUsd { get; set; } = 50m;
+
+    /// <summary>Privacy mode: never save screenshots, and delete logs after 1 day.</summary>
+    public bool PrivacyMode { get; set; } = false;
+
+    [JsonIgnore] public bool EffectiveSaveScreenshots => SaveScreenshots && !PrivacyMode;
+    [JsonIgnore] public int EffectiveRetentionDays => PrivacyMode ? 1 : LogRetentionDays;
+    /// <summary>Global emergency stop, e.g. "Ctrl+Alt+Escape" or "Ctrl+Shift+F12".</summary>
+    public string StopHotkey { get; set; } = "Ctrl+Alt+Escape";
+    /// <summary>Upper limit on the size of all instructions/memory/skills given to the agent.</summary>
+    public int MaxKnowledgeChars { get; set; } = 200_000;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        // Keep the file readable for hand-editing (e.g. "Ctrl+Alt+Escape" instead of "Ctrl+Alt...").
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() },
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    /// <summary>Loads config.json. A broken file is kept as config.broken-*.json and defaults are used.</summary>
+    public static BotConfig Load(BotHome home, out string? warning)
+    {
+        warning = null;
+        if (!File.Exists(home.ConfigPath))
+        {
+            var fresh = new BotConfig();
+            fresh.Save(home);
+            return fresh;
+        }
+        try
+        {
+            var cfg = JsonSerializer.Deserialize<BotConfig>(File.ReadAllText(home.ConfigPath), JsonOptions)
+                      ?? new BotConfig();
+            cfg.Normalize();
+            return cfg;
+        }
+        catch (JsonException ex)
+        {
+            var backup = Path.Combine(home.Root, $"config.broken-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            File.Copy(home.ConfigPath, backup, overwrite: true);
+            warning = $"config.json could not be read ({ex.Message}). It was saved as {Path.GetFileName(backup)} and default settings are used.";
+            var fresh = new BotConfig();
+            fresh.Save(home);
+            return fresh;
+        }
+    }
+
+    public void Save(BotHome home)
+    {
+        Normalize();
+        File.WriteAllText(home.ConfigPath, JsonSerializer.Serialize(this, JsonOptions), new UTF8Encoding(false));
+    }
+
+    private void Normalize()
+    {
+        MaxSteps = Math.Clamp(MaxSteps, 5, 1000);
+        ScreenshotMaxLongEdge = Math.Clamp(ScreenshotMaxLongEdge, 640, 2560);
+        ActionDelayMs = Math.Clamp(ActionDelayMs, 0, 10_000);
+        LogRetentionDays = Math.Clamp(LogRetentionDays, 0, 3650);
+        MaxKnowledgeChars = Math.Clamp(MaxKnowledgeChars, 10_000, 2_000_000);
+        BlockedProcesses ??= [];
+        UserIdleSeconds = Math.Clamp(UserIdleSeconds, 1, 60);
+        if (CookieChoice is not ("reject" or "accept")) CookieChoice = "reject";
+        TaskBudgetUsd = Math.Max(0, TaskBudgetUsd);
+        DailyBudgetUsd = Math.Max(0, DailyBudgetUsd);
+        MonthlyBudgetUsd = Math.Max(0, MonthlyBudgetUsd);
+        if (string.IsNullOrWhiteSpace(Provider)) Provider = "anthropic";
+        OpenRouterModel ??= "";
+        OllamaModel ??= "";
+        OpenWebUiModel ??= "";
+        OllamaUrl = CleanUrl(OllamaUrl, DefaultOllamaUrl);
+        OpenWebUiUrl = CleanUrl(OpenWebUiUrl, DefaultOpenWebUiUrl);
+        CodexModel ??= "";
+        CodexPath ??= "";
+        ClaudeCodeModel ??= "";
+        ClaudeCodePath ??= "";
+        if (string.IsNullOrWhiteSpace(Model)) Model = "claude-opus-5-5";
+        if (string.IsNullOrWhiteSpace(Effort)) Effort = "medium";
+        if (string.IsNullOrWhiteSpace(StopHotkey)) StopHotkey = "Ctrl+Alt+Escape";
+    }
+
+    /// <summary>Trims spaces and a trailing slash; adds http:// when no scheme was typed.</summary>
+    public static string CleanUrl(string? url, string fallback)
+    {
+        var u = (url ?? "").Trim().TrimEnd('/');
+        if (u.Length == 0) return fallback;
+        return u.Contains("://", StringComparison.Ordinal) ? u : "http://" + u;
+    }
+}

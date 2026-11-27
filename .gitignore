@@ -1,0 +1,7 @@
+bin/
+obj/
+dist/
+.vs/
+*.user
+# Runtime data (API keys, memory, logs) is created next to the exe, never committed.
+.bot/

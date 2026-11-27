@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- DPI awareness is set in app.manifest on purpose (the app is WPF; WinForms is only used for the tray icon). -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <AssemblyName>DeskBot</AssemblyName>
+    <RootNamespace>DeskBot</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\deskbot.ico</ApplicationIcon>
+    <!-- Own Main: DeskBot.exe also runs as the MCP bridge for Codex / Claude Code (see Program.cs). -->
+    <StartupObject>DeskBot.Program</StartupObject>
+    <Version>0.1.0</Version>
+    <Product>DeskBot</Product>
+    <Description>Desktop agent that sees the screen and uses mouse and keyboard.</Description>
+
+    <!-- One standalone .exe: no .NET install needed on the target computer. -->
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- WPF and WinForms are both used (WinForms only for the tray icon and screen capture);
+       keep their names from colliding. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Icons for windows and the tray (normal, and with an orange dot while a task runs). -->
+    <Resource Include="Assets\deskbot.ico" />
+    <Resource Include="Assets\deskbot-busy.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.14.0" />
+  </ItemGroup>
+
+</Project>
