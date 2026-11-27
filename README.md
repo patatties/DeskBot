@@ -109,9 +109,10 @@ repository, a **Check now** button and an optional GitHub token (only needed for
 
 While DeskBot runs it also looks for updates every 4 hours. The button at the bottom right of the window then reads
 **Update to vX**. Clicking it installs the update in place and restarts DeskBot. When a task is running, it stops after
-its current action, DeskBot updates and restarts, and the task continues by itself: the new version gets the task plus
-a list of what was already done, takes a fresh look at the screen and goes on from there. If the update fails, the
-task continues right away in the current version.
+its current action, DeskBot updates and restarts, and a green bar at the top of the Run tab shows the interrupted task
+with **▶ Resume now** and **Don't resume**. Without a click it resumes by itself after 15 seconds. The new version gets
+the task plus a list of what was already done, takes a fresh look at the screen and goes on from there. If the update
+fails, the task continues right away in the current version.
 
 ### Web browser
 

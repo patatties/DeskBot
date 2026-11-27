@@ -27,6 +27,19 @@
                     </Grid.ColumnDefinitions>
 
                     <DockPanel Grid.Column="0">
+                        <!-- Shown after DeskBot restarted (update) while a task was running. -->
+                        <Border x:Name="ResumePanel" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,10" Padding="10,8"
+                                Background="#E8F8EE" BorderBrush="#2E9E5B" BorderThickness="1.5" CornerRadius="6">
+                            <StackPanel>
+                                <TextBlock FontWeight="SemiBold" Foreground="#1E6B3D" Text="A task was interrupted by the update" />
+                                <TextBlock x:Name="ResumeTaskText" TextWrapping="Wrap" Margin="0,2,0,6" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="ResumeTaskButton" Content="▶  Resume now" Click="ResumeTask_Click" FontWeight="SemiBold" />
+                                    <Button Content="Don't resume" Click="DismissResume_Click" />
+                                    <TextBlock x:Name="ResumeCountdown" VerticalAlignment="Center" Foreground="#555" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                         <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Text="What should DeskBot do?" />
                         <TextBox x:Name="TaskBox" DockPanel.Dock="Top" Height="90" Margin="0,4,0,6" AcceptsReturn="True"
                                  TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"

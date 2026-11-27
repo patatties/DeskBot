@@ -117,12 +117,13 @@ public partial class MainWindow : Window, IAgentHost
         AddChatBubble(false, "Hi! Ask me what I know, what I've learned, or why a task went wrong. " +
                              "I can also clean up or correct my notes for you.");
 
-        // A task that was interrupted by an update continues by itself once DeskBot has started.
+        // A task that was interrupted by an update: offer "Resume now"; without a click it resumes after a countdown.
         if (home.TakeResume() is { } resume)
         {
-            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            timer.Tick += (_, _) => { timer.Stop(); ResumeAfterUpdate(resume); };
-            timer.Start();
+            _pendingResume = resume;
+            _resumeTimer.Tick += (_, _) => ResumeCountdownTick();
+            Loaded += (_, _) => OfferResume();
+            if (config.StartMinimized) Dispatcher.BeginInvoke(OfferResume); // not shown: the tray icon tells instead
         }
 
         // Look for updates now and then, and show them on the Update button.
@@ -310,6 +311,52 @@ public partial class MainWindow : Window, IAgentHost
             _updating = false;
             UpdateButton.IsEnabled = true;
         }
+    }
+
+    // ------------------------------------------------------------------ Resume after an update
+
+    private const int ResumeCountdownSeconds = 15;
+    private string? _pendingResume;
+    private int _resumeSecondsLeft;
+    private readonly System.Windows.Threading.DispatcherTimer _resumeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    /// <summary>Shows the green "task was interrupted" bar with Resume now / Don't resume, and starts the countdown.</summary>
+    private void OfferResume()
+    {
+        if (_pendingResume is null || _resumeTimer.IsEnabled) return;
+        var firstLine = _pendingResume.Split('\n', 2)[0].Trim();
+        ResumeTaskText.Text = $"\"{Shorten(firstLine, 200)}\" — DeskBot {Updater.CurrentVersion} can continue it where it was.";
+        ResumePanel.Visibility = Visibility.Visible;
+        Tabs.SelectedIndex = 0;
+        _resumeSecondsLeft = ResumeCountdownSeconds;
+        ResumeCountdown.Text = $"Resumes by itself in {_resumeSecondsLeft} s";
+        _resumeTimer.Start();
+        StatusText.Text = $"Updated to DeskBot {Updater.CurrentVersion}. The interrupted task can be resumed.";
+        if (!IsVisible) _tray.Notify("DeskBot updated", "The interrupted task resumes by itself in a moment. Open DeskBot to stop that.");
+    }
+
+    private void ResumeCountdownTick()
+    {
+        if (--_resumeSecondsLeft > 0) { ResumeCountdown.Text = $"Resumes by itself in {_resumeSecondsLeft} s"; return; }
+        ResumeTask_Click(this, new RoutedEventArgs());
+    }
+
+    private void ResumeTask_Click(object sender, RoutedEventArgs e)
+    {
+        _resumeTimer.Stop();
+        ResumePanel.Visibility = Visibility.Collapsed;
+        if (_pendingResume is not { } resume) return;
+        _pendingResume = null;
+        ResumeAfterUpdate(resume);
+    }
+
+    private void DismissResume_Click(object sender, RoutedEventArgs e)
+    {
+        _resumeTimer.Stop();
+        ResumePanel.Visibility = Visibility.Collapsed;
+        _pendingResume = null;
+        StatusText.Text = "The interrupted task was not resumed.";
+        AddLog($"{DateTime.Now:HH:mm:ss}  The task interrupted by the update was not resumed (your choice).");
     }
 
     /// <summary>Starts the task again that was interrupted by an update.</summary>
