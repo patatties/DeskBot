@@ -77,7 +77,7 @@ public partial class MainWindow : Window, IAgentHost
         else if (SetupProblem() is not null)
         {
             StatusText.Text = "Welcome! Choose your AI provider on the Model tab to get started.";
-            Loaded += (_, _) => Tabs.SelectedIndex = 1;
+            Loaded += (_, _) => Tabs.SelectedItem = ModelTab;
         }
 
         // Show the previous task again; selected, so typing a new one replaces it.
@@ -101,6 +101,22 @@ public partial class MainWindow : Window, IAgentHost
         };
         Closing += MainWindow_Closing;
 
+        _chat = new ChatAssistant(home, config, _secrets, _usage);
+        _chat.Log += line => Dispatcher.BeginInvoke(() =>
+        {
+            // Show which notes or runs the bot looked at, in small grey text.
+            var text = line.Length > 10 ? line[10..] : line;
+            if (text.StartsWith("> ", StringComparison.Ordinal)) AddChatNote(text[2..]);
+        });
+        ChatInput.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+            e.Handled = true;
+            ChatSend_Click(this, new RoutedEventArgs());
+        };
+        AddChatBubble(false, "Hi! Ask me what I know, what I've learned, or why a task went wrong. " +
+                             "I can also clean up or correct my notes for you.");
+
         // A task that was interrupted by an update continues by itself once DeskBot has started.
         if (home.TakeResume() is { } resume)
         {
@@ -113,6 +129,87 @@ public partial class MainWindow : Window, IAgentHost
         _updateTimer.Tick += async (_, _) => await LookForUpdateAsync(quiet: true);
         _updateTimer.Start();
         Dispatcher.BeginInvoke(async () => await LookForUpdateAsync(quiet: true), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    // ------------------------------------------------------------------ Chat tab
+
+    private readonly ChatAssistant _chat;
+    private CancellationTokenSource? _chatCts;
+
+    private async void ChatSend_Click(object sender, RoutedEventArgs e)
+    {
+        var message = ChatInput.Text.Trim();
+        if (message.Length == 0 || _chatCts is not null) return;
+        if (SetupProblem() is { } problem) { ChatStatus.Text = problem; return; }
+
+        ChatInput.Text = "";
+        AddChatBubble(true, message);
+        ChatSendButton.IsEnabled = false;
+        ChatStatus.Text = "DeskBot is thinking…";
+        _chatCts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        try
+        {
+            var answer = await Task.Run(() => _chat.SendAsync(message, _chatCts.Token));
+            AddChatBubble(false, answer);
+            ChatStatus.Text = "";
+            RefreshFiles(keepSelection: true); // the bot may have changed its notes
+        }
+        catch (Exception ex)
+        {
+            ChatStatus.Text = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            _chatCts.Dispose();
+            _chatCts = null;
+            ChatSendButton.IsEnabled = true;
+            UpdateSpendText();
+            ChatInput.Focus();
+        }
+    }
+
+    private void ChatReset_Click(object sender, RoutedEventArgs e)
+    {
+        if (_chatCts is not null) return;
+        _chat.Reset();
+        ChatMessages.Children.Clear();
+        ChatStatus.Text = "New chat started.";
+        AddChatBubble(false, "New chat. What would you like to talk about?");
+    }
+
+    /// <summary>A chat message: the user's on the right (purple), DeskBot's on the left. Text can be selected and copied.</summary>
+    private void AddChatBubble(bool fromUser, string text)
+    {
+        var box = new TextBox
+        {
+            Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
+            Background = System.Windows.Media.Brushes.Transparent, FontSize = 13.5,
+        };
+        ChatMessages.Children.Add(new Border
+        {
+            Child = box,
+            Background = new System.Windows.Media.SolidColorBrush(fromUser
+                ? System.Windows.Media.Color.FromRgb(0xEE, 0xE7, 0xFF) : System.Windows.Media.Colors.White),
+            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDD, 0xD6, 0xF0)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(10, 6, 10, 6),
+            Margin = fromUser ? new Thickness(80, 4, 0, 4) : new Thickness(0, 4, 80, 4),
+            HorizontalAlignment = fromUser ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+        });
+        ChatScroll.ScrollToEnd();
+    }
+
+    /// <summary>A small grey line for a tool the bot used (e.g. "read_note: …").</summary>
+    private void AddChatNote(string text)
+    {
+        ChatMessages.Children.Add(new TextBlock
+        {
+            Text = "· " + (text.Length > 140 ? text[..140] + "…" : text),
+            Foreground = System.Windows.Media.Brushes.Gray, FontSize = 11.5, Margin = new Thickness(6, 0, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        ChatScroll.ScrollToEnd();
     }
 
     // ------------------------------------------------------------------ Updates
@@ -270,7 +367,7 @@ public partial class MainWindow : Window, IAgentHost
         if (SetupProblem() is { } problem)
         {
             MessageBox.Show(problem, "DeskBot");
-            Tabs.SelectedIndex = 1;
+            Tabs.SelectedItem = ModelTab;
             return false;
         }
         if (Providers.IsPayPerUse(_config.Provider) && _usage.LimitReached(_config, 0) is { } limit)

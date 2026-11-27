@@ -22,14 +22,16 @@ internal sealed class ClaudeSession : IModelSession
     private readonly List<BetaToolUnion> _tools;
     private readonly List<BetaMessageParam> _messages = [];
 
-    public ClaudeSession(string apiKey, string model, string effort, string systemPrompt, IEnumerable<CustomTool> customTools)
+    /// <param name="computer">Offer Claude's computer toolset; false for the chat (no screen, mouse or keyboard).</param>
+    public ClaudeSession(string apiKey, string model, string effort, string systemPrompt, IEnumerable<CustomTool> customTools,
+        bool computer = true)
     {
         _client = new AnthropicClient { ApiKey = apiKey };
         _model = model;
         _effort = effort;
         _systemPrompt = systemPrompt;
 
-        _tools = [new BetaToolUnion(new BetaComputerToolset20260801())];
+        _tools = computer ? [new BetaToolUnion(new BetaComputerToolset20260801())] : [];
         foreach (var t in customTools)
         {
             _tools.Add(new BetaTool

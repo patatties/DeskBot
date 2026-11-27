@@ -69,7 +69,7 @@ public sealed class BotConfig
     public SafetyMode SafetyMode { get; set; } = SafetyMode.ConfirmEach;
     /// <summary>
     /// Steps (actions) the agent may take before DeskBot asks the user whether to continue with
-    /// the same number again. Asked every time the count is reached.
+    /// the same number again. Asked every time the count is reached. 0 = never ask (no step limit).
     /// </summary>
     public int MaxSteps { get; set; } = 100;
     /// <summary>Screenshots are scaled down so their longest side is at most this many pixels.</summary>
@@ -173,7 +173,7 @@ public sealed class BotConfig
 
     private void Normalize()
     {
-        MaxSteps = Math.Clamp(MaxSteps, 5, 1000);
+        MaxSteps = MaxSteps <= 0 ? 0 : Math.Clamp(MaxSteps, 5, 100_000); // 0 = no limit
         ScreenshotMaxLongEdge = Math.Clamp(ScreenshotMaxLongEdge, 640, 2560);
         ActionDelayMs = Math.Clamp(ActionDelayMs, 0, 10_000);
         LogRetentionDays = Math.Clamp(LogRetentionDays, 0, 3650);

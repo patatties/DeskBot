@@ -42,6 +42,7 @@ While DeskBot is in control, a red banner is shown at the top of the screen.
 | Tab | What it does |
 |---|---|
 | Run | Give a task, follow its activity, read the result, pause / resume, give a new direction. |
+| Chat | Talk with DeskBot about itself without it doing anything on the computer: what it knows, its skills and instructions, why a past task went well or wrong. It can read, correct, merge and clean up its own notes when you ask. It has no screen, mouse or keyboard tools here at all (enforced by DeskBot, not just by the prompt). Works with every provider; costs count toward the spending limits. |
 | Model | Choose the provider and model, store API keys (encrypted for your Windows account), install / sign in to Codex or Claude Code. |
 | Memory & docs | Edit everything the agent knows: instructions, memory and skills in `.bot`. |
 | Settings | Safety mode, blocked programs, stop hotkey, limits, autostart. |
@@ -178,6 +179,8 @@ administrator power over the computer.
 Every 100 steps (actions: clicks, typing, screenshots, questions) DeskBot asks whether the agent may continue
 with another 100. It asks every time the count is reached; **Stop task** ends the task. The number is set on the
 Settings tab ("Ask to continue every … steps") and applies to all providers, including Codex and Claude Code.
+Set it to **0** to never be asked: the agent then keeps going until the task is done, you pause or stop it, or a
+spending limit is reached. With a subscription (no spending limits) only you can stop it, so keep the stop hotkey in mind.
 
 ### Sharing the computer with the agent
 

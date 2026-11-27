@@ -15,6 +15,9 @@ internal sealed class ToolDispatcher
     private readonly BotTools _tools;
     /// <summary>Add the pixel size as text to screenshot results (for non-Claude models; changes when a fallback takes over).</summary>
     public bool DescribeScreenshots { get; set; }
+
+    /// <summary>When set, only these tools may run (the chat); everything else is refused.</summary>
+    public IReadOnlySet<string>? AllowedTools { get; init; }
     private readonly PauseGate _pause;
     private readonly Guidance _guidance;
     private DateTime _resumedAtUtc = DateTime.MinValue;
@@ -79,10 +82,22 @@ internal sealed class ToolDispatcher
                 "Not executed: the user paused the task and gave a new direction.\n" + Guidance.Format(direction), null, true);
         }
 
+        if (AllowedTools is not null && !AllowedTools.Contains(call.Name))
+            return new ToolOutcome(call.Id, call.IsComputer,
+                $"Error: '{call.Name}' is not available here. In the chat you can't see or control the computer; " +
+                "only your notes and past runs.", null, true);
+
         await CheckStepLimitAsync();
         try
         {
             if (call.IsComputer) return await ExecuteComputerAsync(call, ct);
+
+            if (BotTools.ChatToolNames.Contains(call.Name) && call.Name is not (BotTools.SaveMemory or BotTools.SaveSkill))
+            {
+                var result = _tools.Manage(call);
+                _log.Write($"> {call.Name}: {(result.Length > 120 ? result[..120] + "…" : result).ReplaceLineEndings(" ")}");
+                return new ToolOutcome(call.Id, false, result, null, false);
+            }
 
             if (call.Name == BotTools.AskUser)
             {
@@ -425,7 +440,7 @@ internal sealed class ToolDispatcher
     /// </summary>
     private async Task CheckStepLimitAsync()
     {
-        if (_steps > 0 && _steps % _config.MaxSteps == 0)
+        if (_config.MaxSteps > 0 && _steps > 0 && _steps % _config.MaxSteps == 0) // 0 = never ask
         {
             _log.Write($"Step limit reached ({_steps} steps). Asking whether to continue…");
             _host.SetActivity(AgentMood.Asking, $"I've done {_steps} steps. May I continue?");

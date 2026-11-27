@@ -15,12 +15,12 @@ namespace DeskBot.Agent;
 internal static class ClaudeCodeRunner
 {
     public static async Task<string> RunAsync(BotHome home, BotConfig config, string systemPrompt, string taskMessage,
-        ToolPipeServer pipe, RunLog log, Action<string> say, CancellationToken ct)
+        ToolPipeServer pipe, RunLog log, Action<string> say, CancellationToken ct, string workName = "claude-code")
     {
         var claude = CliTools.Locate(CliTools.ClaudeCode, config.ClaudeCodePath)
                      ?? throw new InvalidOperationException("Claude Code is not installed. Install it on the Model tab.");
 
-        var work = RuntimeDir(home, "claude-code");
+        var work = RuntimeDir(home, workName);
         var mcpConfig = Path.Combine(work, "mcp.json");
         var promptFile = Path.Combine(work, "system-prompt.md");
         File.WriteAllText(mcpConfig, new JsonObject
@@ -119,7 +119,7 @@ internal static class ClaudeCodeRunner
 internal static class CodexRunner
 {
     public static async Task<string> RunAsync(BotHome home, BotConfig config, string systemPrompt, string taskMessage,
-        ToolPipeServer pipe, RunLog log, Action<string> say, CancellationToken ct)
+        ToolPipeServer pipe, RunLog log, Action<string> say, CancellationToken ct, string workName = "codex")
     {
         var codex = CliTools.Locate(CliTools.Codex, config.CodexPath)
                     ?? throw new InvalidOperationException("Codex is not installed. Install it on the Model tab.");
@@ -128,7 +128,7 @@ internal static class CodexRunner
         if (loginCode != 0)
             throw new InvalidOperationException("Codex is not signed in. Click 'Sign in' on the Model tab and sign in with your ChatGPT account.");
 
-        var work = ClaudeCodeRunner.RuntimeDir(home, "codex");
+        var work = ClaudeCodeRunner.RuntimeDir(home, workName);
         var lastMessageFile = Path.Combine(work, "last-message.txt");
         if (File.Exists(lastMessageFile)) File.Delete(lastMessageFile);
 

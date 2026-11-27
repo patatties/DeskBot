@@ -218,38 +218,15 @@ public sealed class AgentRunner
         return (fp, fm);
     }
 
-    /// <summary>The model saved on the Model tab for a provider.</summary>
-    private string SavedModel(string provider) => provider switch
-    {
-        Providers.Anthropic => _config.Model,
-        Providers.OpenRouter => _config.OpenRouterModel,
-        Providers.Ollama => _config.OllamaModel,
-        Providers.OpenWebUi => _config.OpenWebUiModel,
-        _ => "",
-    };
+    private string SavedModel(string provider) => SessionFactory.SavedModel(_config, provider);
 
-    /// <summary>A conversation with an API provider, using its key/address from the Model tab.</summary>
+    /// <summary>A task conversation (with the computer actions) with an API provider.</summary>
     /// <param name="model">The model to use; null = the one saved for that provider.</param>
-    private IModelSession CreateSession(string provider, string? model, string system)
-    {
-        model = string.IsNullOrWhiteSpace(model) ? SavedModel(provider).Trim() : model.Trim();
-        if (model.Length == 0) throw new InvalidOperationException($"Choose a {Providers.Label(provider)} model on the Model tab.");
-        var tools = GenericTools.All(_config.AllowLearning, ScreenCount);
-        return provider switch
-        {
-            Providers.Anthropic => new ClaudeSession(
-                _secrets.GetAnthropicKey() ?? throw new InvalidOperationException("No Anthropic API key. Enter it on the Model tab."),
-                model, _config.Effort, system, BotTools.Definitions(_config.AllowLearning, ScreenCount)),
-            Providers.OpenRouter => new ChatCompletionsSession(ChatEndpoint.OpenRouter(
-                _secrets.Get(SecretStore.OpenRouterKey) ?? throw new InvalidOperationException("No OpenRouter API key. Enter it on the Model tab.")),
-                model, system, tools),
-            Providers.Ollama => new ChatCompletionsSession(ChatEndpoint.Ollama(_config.OllamaUrl), model, system, tools),
-            Providers.OpenWebUi => new ChatCompletionsSession(ChatEndpoint.OpenWebUi(_config.OpenWebUiUrl,
-                _secrets.Get(SecretStore.OpenWebUiKey) ?? throw new InvalidOperationException("No Open WebUI API key. Enter it on the Model tab.")),
-                model, system, tools),
-            _ => throw new InvalidOperationException($"Unknown provider '{provider}'. Choose one on the Model tab."),
-        };
-    }
+    private IModelSession CreateSession(string provider, string? model, string system) =>
+        SessionFactory.Create(_config, _secrets, provider, model, system,
+            // Claude's computer tool assumes full-screen screenshots, so window_screenshot is only for other providers.
+            BotTools.Definitions(_config.AllowLearning, ScreenCount, windowScreenshot: provider != Providers.Anthropic),
+            computer: true);
 
     // The most recent actions and progress notes of this task, for handing it over (fallback model, after an update).
     private readonly Queue<string> _recent = new();

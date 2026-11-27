@@ -16,6 +16,165 @@ internal sealed partial class BotTools
     public const string SwitchScreen = "switch_screen";
     public const string ReadWindow = "read_window";
     public const string WindowScreenshot = "window_screenshot";
+    // Chat tools: the bot manages its own notes and looks at past runs. No screen, mouse or keyboard.
+    public const string ListNotes = "list_notes";
+    public const string ReadNote = "read_note";
+    public const string WriteNote = "write_note";
+    public const string DeleteNote = "delete_note";
+    public const string ListRuns = "list_runs";
+    public const string ReadRun = "read_run";
+
+    /// <summary>The tools a chat conversation may use (anything else is refused).</summary>
+    public static readonly HashSet<string> ChatToolNames =
+        [ListNotes, ReadNote, WriteNote, DeleteNote, ListRuns, ReadRun, SaveMemory, SaveSkill];
+
+    private static readonly string[] NoteFolders = ["instructions", "memory", "skills"];
+
+    /// <summary>Tools for the chat: reading and changing the bot's own notes, and looking at past runs.</summary>
+    public static IReadOnlyList<CustomTool> ChatDefinitions(bool allowLearning)
+    {
+        var list = new List<CustomTool>
+        {
+            new(ListNotes,
+                "List DeskBot's own notes: instructions/ (how the user wants it to work), memory/ (facts) and skills/ " +
+                "(procedures), with their size and last change. Files starting with '_' are help files that are not given to the agent.",
+                new Dictionary<string, JsonElement>(), []),
+            new(ReadNote, "Read one note, e.g. 'memory/about-me.md' or 'skills/export-pdf.md'.",
+                Props(("path", "string", "Path inside .bot: instructions/…, memory/… or skills/… (a .md file).")), ["path"]),
+            new(ListRuns, "List the most recent task runs (newest first) with their task and how they ended.",
+                new Dictionary<string, JsonElement>
+                {
+                    ["count"] = JsonSerializer.SerializeToElement(new { type = "integer", minimum = 1, maximum = 50, description = "How many runs (default 10)." }),
+                }, []),
+            new(ReadRun, "Read the action log of one run (as listed by list_runs), to see what happened and why it failed or succeeded.",
+                Props(("run", "string", "The run id from list_runs, e.g. '2026-11-27/213015-export-report'.")), ["run"]),
+        };
+        if (allowLearning)
+        {
+            list.Add(new(WriteNote,
+                "Create or replace a note in instructions/, memory/ or skills/. Only when the user asked for this change in " +
+                "this conversation. Show what you will write if it is a big change. Never store passwords or keys.",
+                Props(("path", "string", "Path inside .bot, e.g. 'memory/outlook.md' (letters, digits and dashes; ends in .md)."),
+                      ("content", "string", "The complete new content in Markdown.")),
+                ["path", "content"]));
+            list.Add(new(DeleteNote,
+                "Delete a note in instructions/, memory/ or skills/. Only when the user clearly asked to delete exactly this note.",
+                Props(("path", "string", "Path inside .bot, e.g. 'skills/old-procedure.md'.")), ["path"]));
+            list.AddRange(Definitions(allowLearning: true).Where(t => t.Name is SaveMemory or SaveSkill));
+        }
+        return list;
+    }
+
+    /// <summary>Runs one chat tool. Returns the text for the tool result.</summary>
+    public string Manage(ToolCall call)
+    {
+        string Arg(string key) => call.Input.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+        switch (call.Name)
+        {
+            case ListNotes:
+            {
+                var sb = new StringBuilder();
+                foreach (var folder in NoteFolders)
+                {
+                    var dir = Path.Combine(_home.Root, folder);
+                    var files = Directory.Exists(dir)
+                        ? Directory.EnumerateFiles(dir, "*.md", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+                        : [];
+                    sb.AppendLine($"{folder}/ ({files.Count} files)");
+                    foreach (var f in files)
+                    {
+                        var info = new FileInfo(f);
+                        var rel = Path.GetRelativePath(_home.Root, f).Replace('\\', '/');
+                        sb.AppendLine($"  {rel}  {info.Length:N0} bytes, changed {info.LastWriteTime:yyyy-MM-dd HH:mm}" +
+                                      (info.Name.StartsWith('_') ? "  (help file, not given to the agent)" : ""));
+                    }
+                }
+                return sb.ToString();
+            }
+            case ReadNote:
+            {
+                var path = NotePath(Arg("path"), mustExist: true);
+                var text = File.ReadAllText(path);
+                return text.Length > 30_000 ? text[..30_000] + "\n… (cut off)" : text;
+            }
+            case WriteNote:
+            {
+                var content = Arg("content");
+                if (string.IsNullOrWhiteSpace(content)) throw new ArgumentException("content is empty.");
+                if (content.Length > 30_000) throw new ArgumentException("content is longer than 30,000 characters.");
+                var path = NotePath(Arg("path"), mustExist: false);
+                var existed = File.Exists(path);
+                File.WriteAllText(path, content.Trim() + Environment.NewLine, new UTF8Encoding(false));
+                return $"{(existed ? "Replaced" : "Created")} {Path.GetRelativePath(_home.Root, path).Replace('\\', '/')}";
+            }
+            case DeleteNote:
+            {
+                var path = NotePath(Arg("path"), mustExist: true);
+                File.Delete(path);
+                return $"Deleted {Path.GetRelativePath(_home.Root, path).Replace('\\', '/')}";
+            }
+            case ListRuns:
+            {
+                var count = call.Input.TryGetValue("count", out var c) && c.TryGetInt32(out var n) ? Math.Clamp(n, 1, 50) : 10;
+                var runs = RunFolders().Take(count).ToList();
+                if (runs.Count == 0) return "No runs found (old logs are removed after the number of days set in Settings).";
+                var sb = new StringBuilder();
+                foreach (var dir in runs)
+                {
+                    var log = Path.Combine(dir, "run.log");
+                    var lines = File.Exists(log) ? File.ReadAllLines(log) : [];
+                    var task = lines.FirstOrDefault(l => l.Contains("Task: "))?.Split("Task: ", 2)[1] ?? "?";
+                    var end = lines.LastOrDefault() ?? "";
+                    sb.AppendLine($"- {Path.GetRelativePath(_home.LogsDir, dir).Replace('\\', '/')}: {Shorten(task, 120)}");
+                    sb.AppendLine($"    last line: {Shorten(end, 160)}");
+                }
+                return sb.ToString();
+            }
+            case ReadRun:
+            {
+                var run = Arg("run").Replace('\\', '/').Trim('/');
+                var dir = Path.GetFullPath(Path.Combine(_home.LogsDir, run));
+                if (!dir.StartsWith(Path.GetFullPath(_home.LogsDir), StringComparison.OrdinalIgnoreCase) || !Directory.Exists(dir))
+                    throw new ArgumentException("Unknown run. Use an id from list_runs.");
+                var log = Path.Combine(dir, "run.log");
+                if (!File.Exists(log)) throw new ArgumentException("This run has no log.");
+                var text = File.ReadAllText(log);
+                return text.Length > 20_000 ? "… (start cut off)\n" + text[^20_000..] : text;
+            }
+            default:
+                throw new InvalidOperationException($"Unknown tool '{call.Name}'.");
+        }
+    }
+
+    /// <summary>A .md file inside instructions/, memory/ or skills/; anything else is refused.</summary>
+    private string NotePath(string relative, bool mustExist)
+    {
+        relative = relative.Replace('\\', '/').Trim().TrimStart('/');
+        if (relative.StartsWith(".bot/", StringComparison.OrdinalIgnoreCase)) relative = relative[5..];
+        var folder = relative.Split('/')[0].ToLowerInvariant();
+        if (!NoteFolders.Contains(folder) || !relative.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Only .md files in instructions/, memory/ or skills/ can be used.");
+        var full = _home.ResolveInside(relative);
+        if (!mustExist)
+        {
+            var name = Path.GetFileNameWithoutExtension(full);
+            if (name.Length == 0 || name.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '-' or '_')))
+                throw new ArgumentException("Use a file name with only letters, digits and dashes.");
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        }
+        else if (!File.Exists(full)) throw new ArgumentException($"{relative} does not exist. Use list_notes.");
+        return full;
+    }
+
+    private IEnumerable<string> RunFolders() =>
+        Directory.Exists(_home.LogsDir)
+            ? Directory.EnumerateDirectories(_home.LogsDir)
+                .SelectMany(day => Directory.EnumerateDirectories(day))
+                .Where(d => !d.EndsWith("-chat", StringComparison.OrdinalIgnoreCase)) // chat logs are not task runs
+                .OrderByDescending(d => Path.GetRelativePath(_home.LogsDir, d), StringComparer.Ordinal)
+            : [];
+
+    private static string Shorten(string s, int max) => s.Length <= max ? s : s[..max] + "…";
     private const int MaxNoteChars = 8000;
 
     private readonly BotHome _home;

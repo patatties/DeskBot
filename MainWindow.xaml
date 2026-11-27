@@ -78,8 +78,30 @@
                 </Grid>
             </TabItem>
 
+            <!-- ============ CHAT ============ -->
+            <TabItem Header="  Chat  ">
+                <DockPanel Margin="10">
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,8"
+                               Text="Talk with DeskBot about itself: what it knows, its skills and instructions, and why a past task went well or wrong. It can tidy up its own notes when you ask. Here it never touches the screen, mouse or keyboard; tasks are started on the Run tab." />
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="8,0,0,0">
+                            <Button x:Name="ChatSendButton" Content="Send" Click="ChatSend_Click" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <Button Content="New chat" Click="ChatReset_Click" ToolTip="Forget this conversation and start a new one" Margin="0" />
+                        </StackPanel>
+                        <TextBox x:Name="ChatInput" Height="64" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 ToolTip="Enter = send, Shift+Enter = new line" />
+                    </DockPanel>
+                    <TextBlock x:Name="ChatStatus" DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Margin="0,6,0,0" />
+                    <Border BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA">
+                        <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="ChatMessages" Margin="8" />
+                        </ScrollViewer>
+                    </Border>
+                </DockPanel>
+            </TabItem>
+
             <!-- ============ MODEL ============ -->
-            <TabItem Header="  Model  ">
+            <TabItem x:Name="ModelTab" Header="  Model  ">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="14" MaxWidth="680" HorizontalAlignment="Left">
                         <GroupBox Header="AI provider">
@@ -290,8 +312,8 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="Ask to continue every … steps" VerticalAlignment="Center"
-                                           ToolTip="After this many actions DeskBot asks whether the agent may continue with the same number again. It asks every time." />
+                                <TextBlock Grid.Row="0" Text="Ask to continue every … steps (0 = never)" VerticalAlignment="Center"
+                                           ToolTip="After this many actions DeskBot asks whether the agent may continue with the same number again. It asks every time. 0 = never ask: the agent keeps going until the task is done, you stop it, or a spending limit is reached." />
                                 <TextBox Grid.Row="0" Grid.Column="1" x:Name="MaxStepsBox" Width="80" HorizontalAlignment="Left" Margin="0,2" />
                                 <TextBlock Grid.Row="1" Text="Pause after each action (ms)" VerticalAlignment="Center" />
                                 <TextBox Grid.Row="1" Grid.Column="1" x:Name="DelayBox" Width="80" HorizontalAlignment="Left" Margin="0,2" />
