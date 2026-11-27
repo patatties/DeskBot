@@ -94,6 +94,57 @@ internal sealed class UnlockWindow : Window
     }
 }
 
+/// <summary>Asks for the current password before the protection is changed or removed.</summary>
+internal sealed class CurrentPasswordWindow : Window
+{
+    private readonly SecretStore _secrets;
+    private readonly PasswordBox _password = new() { Width = 300, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock _error = new() { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly Button _ok = new() { Content = "Continue", IsDefault = true, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 6, 0) };
+
+    public CurrentPasswordWindow(SecretStore secrets, string purpose)
+    {
+        _secrets = secrets;
+        Title = "DeskBot password";
+        Width = 420;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        FontSize = 13;
+        Icon = AppIcon.Image;
+
+        var root = new StackPanel { Margin = new Thickness(16) };
+        root.Children.Add(new TextBlock { Text = "Enter your current password", FontSize = 15, FontWeight = FontWeights.SemiBold });
+        root.Children.Add(new TextBlock { Text = purpose, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, Margin = new Thickness(0, 4, 0, 10) });
+        root.Children.Add(_password);
+        root.Children.Add(_error);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+        _ok.Click += async (_, _) => await CheckAsync();
+        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        buttons.Children.Add(_ok);
+        buttons.Children.Add(cancel);
+        root.Children.Add(buttons);
+        Content = root;
+
+        PreviewKeyDown += async (_, e) => { if (AppIcon.IsCtrlEnter(e)) { e.Handled = true; await CheckAsync(); } };
+        Loaded += (_, _) => _password.Focus();
+    }
+
+    private async Task CheckAsync()
+    {
+        if (!_ok.IsEnabled || _password.Password.Length == 0) return;
+        _ok.IsEnabled = false;
+        _error.Text = "Checking…";
+        var password = _password.Password;
+        var ok = await Task.Run(() => _secrets.VerifyPassword(password));
+        _ok.IsEnabled = true;
+        if (ok) { DialogResult = true; return; }
+        _error.Text = "That is not your current password.";
+        _password.Clear();
+        _password.Focus();
+    }
+}
+
 /// <summary>Choose a new password (typed twice).</summary>
 internal sealed class SetPasswordWindow : Window
 {

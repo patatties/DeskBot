@@ -223,6 +223,9 @@ Windows has only one mouse pointer, so the agent and you share it. With **Share 
     salt). The password is never stored. DeskBot asks for it at every start, before the main window opens (after the
     update check, so an update never makes you type it twice). The `.bot` folder then also works on another computer.
     Forgot it? "Forgot password…" deletes the saved keys so you can enter them again; nobody can recover them.
+  - Switch both ways at any time with **Switch to my own password…** / **Switch to Windows account…**; the keys are
+    re-encrypted and stay the same. Switching back to the Windows account, or **Change password…**, first asks for the
+    current password, so someone at an unlocked computer can't remove the protection.
 - The agent never types passwords. When a login is needed it asks you, and you click **I'll do it myself**:
   DeskBot pauses, does not watch, and continues after you click **Done**.
 - The question window warns you, and asks for confirmation if your answer looks like a password.

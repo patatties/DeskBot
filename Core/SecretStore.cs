@@ -138,6 +138,19 @@ public sealed class SecretStore
         Save();
     }
 
+    /// <summary>
+    /// True when this is the current password (checked before switching to Windows protection or changing it, so
+    /// someone at an unlocked computer can't simply remove the protection). Always true without a password.
+    /// </summary>
+    public bool VerifyPassword(string password)
+    {
+        if (!IsPasswordProtected) return true;
+        if (_key is null || _salt is null) return false;
+        var key = Rfc2898DeriveBytes.Pbkdf2(password, _salt, _iterations, HashAlgorithmName.SHA256, KeySize);
+        try { return CryptographicOperations.FixedTimeEquals(key, _key); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
     /// <summary>Forgotten password: deletes all saved keys and goes back to Windows-account protection.</summary>
     public void Reset()
     {
