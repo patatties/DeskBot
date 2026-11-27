@@ -399,6 +399,8 @@
                         </GroupBox>
                         <GroupBox Header="Behaviour">
                             <StackPanel>
+                                <CheckBox x:Name="SnapClicksCheck" Content="Correct near-misses: move a click that lands just beside a button, link or checkbox onto it" Margin="0,2"
+                                          ToolTip="Uses Windows UI Automation. Only when exactly one clickable element is within a few pixels; the agent is told when a click was moved." />
                                 <CheckBox x:Name="AllScreensCheck" Content="Let the agent use all my screens (otherwise only the main screen)" Margin="0,2" />
                                 <CheckBox x:Name="AvatarCheck" Content="Show the DeskBot avatar with a speech bubble (bottom-right) while it works" Margin="0,2" />
                                 <CheckBox x:Name="LearningCheck" Content="Let the agent save what it learns (memory and skills)" Margin="0,2" />

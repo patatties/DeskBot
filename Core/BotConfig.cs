@@ -76,6 +76,8 @@ public sealed class BotConfig
     public int ScreenshotMaxLongEdge { get; set; } = 1280;
     /// <summary>Pause after each mouse/keyboard action so the screen can update.</summary>
     public int ActionDelayMs { get; set; } = 500;
+    /// <summary>Move a click that lands just beside a button, link, checkbox or field onto that element.</summary>
+    public bool SnapClicks { get; set; } = true;
 
     /// <summary>Process names (without .exe) the agent may never send input to.</summary>
     public List<string> BlockedProcesses { get; set; } =

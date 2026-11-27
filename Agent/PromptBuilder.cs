@@ -21,6 +21,11 @@ internal static class PromptBuilder
           middle): the dot is exactly where your last mouse action went. Any normal arrow pointer you see may be the
           user's; ignore it. After each click, check that the dot sits on what you meant to hit. If it is beside the
           target, your coordinates are off: correct by that distance (or zoom in) instead of clicking the same spot again.
+        - Aim precisely: click the centre of the element itself (the button, the checkbox box, the link text), never its
+          edge or the empty space next to it. For small targets (checkboxes, small icons, close/minimise buttons, small
+          links, menu entries) zoom in on that area first and take the coordinates from there.
+        - Positions from read_window (@(x,y)) are exact: when the item you want has one, click there instead of estimating.
+        - If a click result says DeskBot moved your click, your estimate was slightly off: aim more carefully next time.
         - Prefer reliable keyboard shortcuts. The Windows key is "super" (e.g. "super" opens Start, "super+r" opens Run).
         - If something does not work after two or three attempts, stop and explain what blocked you.
         - The user may use the computer at the same time. After a click the mouse pointer may jump back to where the

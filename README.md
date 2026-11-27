@@ -167,6 +167,15 @@ The agent has its own pointer: an arrow with a rotating rainbow neon outline. Be
 target in 200 ms, and only then clicks, so you can follow what happens. When the computer is not shared with you,
 the real mouse glides along; when shared, only the AI arrow glides and your pointer jumps back right after the click.
 
+In screenshots the agent sees its own pointer as a magenta crosshair, so it can check whether a click landed where it meant.
+
+**Near-miss correction** (Settings → Behaviour, on by default): screenshots are scaled down, so on a large or
+ultrawide screen one screenshot pixel is two or more real pixels and small targets are easily missed by a hair. When a
+click lands just beside a button, link, checkbox, field or list item, DeskBot moves it to the centre of that element
+(found through Windows UI Automation). It only does this when the point itself is not on anything clickable and exactly
+one clickable element in the same window is within about 10 screenshot pixels; the agent is told when a click was
+moved. Raising the screenshot size (Settings → Agent) also helps, at a higher cost per step.
+
 ### Administrator windows
 
 Windows does not allow normal programs to click or type in windows that run as administrator (Device Manager,

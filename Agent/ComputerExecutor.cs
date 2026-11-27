@@ -121,7 +121,15 @@ internal sealed class ComputerExecutor
             case "double_click":
             case "triple_click":
             {
-                MoveIfGiven(i);
+                string? snapNote = null;
+                if (i.TryGetValue("coordinate", out var c) && c.ValueKind == JsonValueKind.Array)
+                {
+                    var (x, y) = Map(c);
+                    // A click just beside a button / link / checkbox is moved onto it (not for triple-click text selection).
+                    if (_config.SnapClicks && call.Name != "triple_click" && LastShot is { } shot)
+                        (x, y, snapNote) = ClickSnapper.Snap(x, y, shot);
+                    MovePointer(x, y);
+                }
                 var button = call.Name switch
                 {
                     "right_click" => MouseButton.Right,
@@ -130,7 +138,7 @@ internal sealed class ComputerExecutor
                 };
                 var count = call.Name switch { "double_click" => 2, "triple_click" => 3, _ => 1 };
                 InputController.Click(button, count, InputController.ParseModifiers(OptString(i, "text")));
-                return (PointerNote(), null);
+                return (snapNote is null ? PointerNote() : PointerNote() + " " + snapNote, null);
             }
 
             case "left_click_drag":

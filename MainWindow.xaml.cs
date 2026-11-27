@@ -1318,6 +1318,7 @@ public partial class MainWindow : Window, IAgentHost
         ShareCheck.IsChecked = _config.ShareWithUser;
         AvatarCheck.IsChecked = _config.ShowAvatar;
         AllScreensCheck.IsChecked = _config.UseAllScreens;
+        SnapClicksCheck.IsChecked = _config.SnapClicks;
         AllScreensCheck.ToolTip = $"Screens found: {ScreenCapture.DescribeScreens()}";
         PrivateBrowserCheck.IsChecked = _config.BrowserPrivateMode;
         CookieCheck.IsChecked = _config.HandleCookieBanners;
@@ -1463,6 +1464,7 @@ public partial class MainWindow : Window, IAgentHost
         _config.ShareWithUser = ShareCheck.IsChecked == true;
         _config.ShowAvatar = AvatarCheck.IsChecked == true;
         _config.UseAllScreens = AllScreensCheck.IsChecked == true;
+        _config.SnapClicks = SnapClicksCheck.IsChecked == true;
         _config.BrowserPrivateMode = PrivateBrowserCheck.IsChecked == true;
         _config.HandleCookieBanners = CookieCheck.IsChecked == true;
         _config.CookieChoice = (CookieChoiceBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "reject";
