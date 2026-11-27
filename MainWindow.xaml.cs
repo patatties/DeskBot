@@ -55,6 +55,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         _avatar.Clicked += Avatar_Clicked;
         _avatar.PauseToggled += Avatar_Clicked;
         _avatar.OpenRequested += Avatar_Open;
+        _avatar.GuidanceSubmitted += Avatar_Guidance;
         _pause.Changed += paused => Dispatcher.BeginInvoke(() => OnPauseChanged(paused));
 
         // Create the window handle now, so the stop hotkey also works when starting hidden in the tray.
@@ -757,6 +758,23 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         TogglePause();
     }
 
+    /// <summary>
+    /// A direction typed in the box under the avatar: it goes to the agent (like the box in the window) and the task
+    /// continues at once. Empty = just continue.
+    /// </summary>
+    private void Avatar_Guidance(string text)
+    {
+        if (_runCts is null) return;
+        if (text.Length > 0)
+        {
+            _guidance.Set(text);
+            AddLog($"{DateTime.Now:HH:mm:ss}  Your new direction (from the avatar): {text}");
+        }
+        _quietPause = true; // stay out of the way: no window, no minimizing
+        _pause.Resume();
+        if (_config.ShowAvatar && text.Length > 0) _avatar.SetNarration($"Got it: {text}");
+    }
+
     /// <summary>"Open" on the avatar: show the window; while paused, with the box for a new direction.</summary>
     private void Avatar_Open()
     {
@@ -787,7 +805,9 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         {
             _overlay.SetPaused(true, "DeskBot is paused — click Resume on the avatar or in the DeskBot window to continue");
             if (_config.ShowAvatar)
-                _avatar.Set(AgentMood.Paused, "Paused. Click Resume to continue, or Open to give a new direction.");
+                _avatar.Set(AgentMood.Paused, quiet
+                    ? "Paused. Type below what I should do, or click Resume."
+                    : "Paused. Click Resume to continue, or Open to give a new direction.");
             StatusText.Text = "Paused. The agent finishes its current action and then waits. Click Resume to continue.";
             AddLog($"{DateTime.Now:HH:mm:ss}  Paused by you{(quiet ? " (from the avatar)" : "")}.");
             Tabs.SelectedIndex = 0;
@@ -797,9 +817,15 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
                 ShowFromTray();
                 DirectionBox.Focus();
             }
+            else if (_config.ShowAvatar && _avatar.IsVisible)
+            {
+                // Paused from the avatar: a one-line box right under it, so the window doesn't have to open.
+                _avatar.ShowGuidanceBox(true);
+            }
         }
         else
         {
+            if (_config.ShowAvatar) _avatar.ShowGuidanceBox(false);
             ShowDirectionPanel(DirectionMode.Hidden);
             _overlay.SetPaused(false);
             if (_config.ShowAvatar) _avatar.Set(AgentMood.Thinking, "resuming: first a fresh look at the screen…");

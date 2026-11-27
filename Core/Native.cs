@@ -309,6 +309,17 @@ internal static partial class Native
     }
 
     /// <summary>Turns "clicks go through this window" on or off.</summary>
+    /// <summary>
+    /// Lets an overlay window take keyboard focus (false) or never (true). The avatar only becomes typeable while paused,
+    /// for the user's direction; otherwise the agent's typing could never land in it.
+    /// </summary>
+    public static void SetNoActivate(IntPtr hwnd, bool noActivate)
+    {
+        var ex = (long)GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+        ex = noActivate ? ex | WS_EX_NOACTIVATE : ex & ~WS_EX_NOACTIVATE;
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, (IntPtr)ex);
+    }
+
     public static void SetClickThrough(IntPtr hwnd, bool clickThrough)
     {
         var ex = (long)GetWindowLongPtr(hwnd, GWL_EXSTYLE);

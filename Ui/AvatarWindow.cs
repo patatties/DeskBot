@@ -77,6 +77,7 @@ internal sealed class AvatarWindow : Window
         bottom.Children.Add(_openButton);
         bottom.Children.Add(BuildCostPill());
         layout.Children.Add(bottom);
+        layout.Children.Add(BuildGuidanceBox());
         _pauseButton.MouseLeftButtonUp += (_, e) => { e.Handled = true; PauseToggled?.Invoke(); };
         _openButton.MouseLeftButtonUp += (_, e) => { e.Handled = true; OpenRequested?.Invoke(); };
         Content = layout;
@@ -108,6 +109,84 @@ internal sealed class AvatarWindow : Window
     public event Action? PauseToggled;
     /// <summary>The user clicked "Open".</summary>
     public event Action? OpenRequested;
+    /// <summary>The user sent a direction from the box under the avatar (may be empty: just continue).</summary>
+    public event Action<string>? GuidanceSubmitted;
+
+    // ------------------------------------------------------------------ direction box (while paused)
+
+    private readonly TextBox _guidanceInput = new()
+    {
+        Width = 340, FontSize = 13, Padding = new Thickness(4, 3, 4, 3), VerticalContentAlignment = VerticalAlignment.Center,
+        Cursor = System.Windows.Input.Cursors.IBeam,
+    };
+    private readonly Border _guidanceBox = new()
+    {
+        Background = Brushes.White,
+        BorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x1A)),
+        BorderThickness = new Thickness(1.5),
+        CornerRadius = new CornerRadius(10),
+        Padding = new Thickness(10, 6, 10, 8),
+        Margin = new Thickness(0, 6, 0, 0),
+        HorizontalAlignment = HorizontalAlignment.Right,
+        Visibility = Visibility.Collapsed,
+        Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 2, Opacity = 0.3 },
+    };
+
+    /// <summary>One line under the avatar where the user tells the paused agent what to do; Enter sends and continues.</summary>
+    private FrameworkElement BuildGuidanceBox()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Tell DeskBot what to do — Enter sends and continues, Esc closes",
+            FontSize = 11.5, Foreground = new SolidColorBrush(Color.FromRgb(0x77, 0x72, 0x90)), Margin = new Thickness(0, 0, 0, 4),
+        });
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(_guidanceInput);
+        var send = new Button { Content = "Send ▶", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(10, 3, 10, 3), FontWeight = FontWeights.SemiBold };
+        send.Click += (_, _) => SubmitGuidance();
+        row.Children.Add(send);
+        panel.Children.Add(row);
+        _guidanceBox.Child = panel;
+
+        _guidanceInput.KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; SubmitGuidance(); }
+            else if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; ShowGuidanceBox(false); }
+        };
+        // Clicks in the box must not reach the window (a click on the robot pauses or resumes).
+        _guidanceBox.MouseLeftButtonUp += (_, e) => e.Handled = true;
+        return _guidanceBox;
+    }
+
+    /// <summary>
+    /// Shows the direction box while the task is paused. Only then can the avatar take keyboard focus; otherwise it stays
+    /// a window the agent's typing can never reach.
+    /// </summary>
+    public void ShowGuidanceBox(bool show)
+    {
+        if (show)
+        {
+            _guidanceBox.Visibility = Visibility.Visible;
+            if (_hwnd != IntPtr.Zero) Native.SetNoActivate(_hwnd, false);
+            Activate();
+            _guidanceInput.Focus();
+            System.Windows.Input.Keyboard.Focus(_guidanceInput);
+        }
+        else
+        {
+            _guidanceBox.Visibility = Visibility.Collapsed;
+            _guidanceInput.Text = "";
+            if (_hwnd != IntPtr.Zero) Native.SetNoActivate(_hwnd, true);
+        }
+    }
+
+    private void SubmitGuidance()
+    {
+        var text = _guidanceInput.Text.Trim();
+        ShowGuidanceBox(false);
+        GuidanceSubmitted?.Invoke(text);
+    }
 
     private readonly TextBlock _pauseLabel = new() { FontSize = 12, FontWeight = FontWeights.SemiBold };
     private readonly Border _pauseButton;
@@ -198,6 +277,7 @@ internal sealed class AvatarWindow : Window
         SetNarration(text);
         Set(success ? AgentMood.Happy : AgentMood.Paused, "");
         ShowButtons(false);
+        ShowGuidanceBox(false); // the task ended: no more directions
         _blinkTimer.Stop();
         _hideTimer.Stop();
         _hideTimer.Interval = TimeSpan.FromSeconds(success ? 6 : 4);

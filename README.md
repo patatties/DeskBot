@@ -164,6 +164,11 @@ Under the robot are two buttons. **Pause / Resume** pauses or resumes the task w
 (clicking the robot itself does the same). **Open** brings up the window, with the box for a new direction when paused.
 Pausing from the window, the tray or the hotkey still opens the window as before.
 
+When you pause from the avatar, a one-line box appears right under it: type what DeskBot should know or do differently
+and press **Enter** (or **Send ▶**). The agent gets it as a new direction and the task continues at once. Send it empty
+to just continue; **Esc** closes the box and stays paused. Only while this box is open can the avatar take keyboard
+focus; the rest of the time the agent's own typing can never land in it.
+
 ## Updates
 
 At every start DeskBot checks the latest release of `patatties/DeskBot` on GitHub (at most 5 seconds). When it is
