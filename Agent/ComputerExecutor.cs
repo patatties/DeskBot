@@ -240,6 +240,9 @@ internal sealed class ComputerExecutor
         AgentPoint = new System.Drawing.Point(x, y);
     }
 
+    /// <summary>Moves (never clicks) the mouse to a real screen point, e.g. to where typed text will appear.</summary>
+    public void PointAt(int x, int y) => MovePointer(x, y);
+
     /// <summary>
     /// Where the agent's last mouse action went (real screen pixels). Drawn into every screenshot as a magenta
     /// crosshair, so the model sees its own pointer even when the user's pointer was put back elsewhere.

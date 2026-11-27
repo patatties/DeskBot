@@ -14,6 +14,10 @@ namespace DeskBot.Ui;
 /// <summary>The DeskBot icon for all of DeskBot's own dialogs.</summary>
 internal static class AppIcon
 {
+    /// <summary>Ctrl+Enter confirms every DeskBot pop-up (OK, Allow, Continue, Done).</summary>
+    public static bool IsCtrlEnter(KeyEventArgs e) =>
+        (e.Key == Key.Enter || e.Key == Key.Return) && Keyboard.Modifiers == ModifierKeys.Control;
+
     private static ImageSource? _image;
 
     public static ImageSource? Image
@@ -59,7 +63,7 @@ internal sealed class ApprovalWindow : Window
 
         root.Children.Add(new TextBlock
         {
-            Text = $"Enter = allow, Esc = deny. {hotkey} stops the task at any time.",
+            Text = $"Enter or Ctrl+Enter = allow, Esc = deny. {hotkey} stops the task at any time.",
             Foreground = Brushes.Gray,
             Margin = new Thickness(0, 8, 0, 8),
         });
@@ -71,10 +75,11 @@ internal sealed class ApprovalWindow : Window
         buttons.Children.Add(MakeButton("Stop task", Approval.StopRun));
         root.Children.Add(buttons);
 
-        // Esc or closing the window = deny.
+        // Esc or closing the window = deny; Ctrl+Enter = allow (also when a different button has the focus).
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { Result = Approval.Deny; Close(); e.Handled = true; }
+            else if (AppIcon.IsCtrlEnter(e)) { Result = Approval.Allow; Close(); e.Handled = true; }
         };
 
         Content = root;
@@ -127,7 +132,13 @@ internal sealed class ApprovalWindow : Window
 internal sealed class AskWindow : Window
 {
     private readonly TextBox _answer;
-    public string? Answer => _answer.Text;
+    private readonly bool _fromAgent;
+
+    /// <summary>What an empty answer to the agent means: confirming that it may go ahead.</summary>
+    public const string EmptyMeansOk = "OK, go ahead.";
+
+    /// <summary>The answer. For the agent, an empty box means "OK, go ahead".</summary>
+    public string? Answer => _fromAgent && string.IsNullOrWhiteSpace(_answer.Text) ? EmptyMeansOk : _answer.Text;
 
     /// <summary>True when the user chose to do the step themselves instead of answering.</summary>
     public bool SelfService { get; private set; }
@@ -143,6 +154,7 @@ internal sealed class AskWindow : Window
         ResizeMode = ResizeMode.NoResize;
         FontSize = 13;
         Icon = AppIcon.Image;
+        _fromAgent = fromAgent;
 
         var root = new StackPanel { Margin = new Thickness(14) };
         root.Children.Add(new TextBlock { Text = question, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
@@ -168,7 +180,8 @@ internal sealed class AskWindow : Window
         root.Children.Add(_answer);
         root.Children.Add(new TextBlock
         {
-            Text = "Ctrl+Enter = OK",
+            Text = fromAgent ? "Ctrl+Enter = OK. Leave the box empty to just confirm (\"OK, go ahead\")." : "Ctrl+Enter = OK",
+            TextWrapping = TextWrapping.Wrap,
             Foreground = Brushes.Gray,
             Margin = new Thickness(0, 4, 0, 8),
         });
@@ -184,7 +197,8 @@ internal sealed class AskWindow : Window
         var cancel = new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(6, 0, 0, 0) };
         ok.Click += (_, _) =>
         {
-            if (!allowEmpty && string.IsNullOrWhiteSpace(_answer.Text)) { _answer.Focus(); return; }
+            // Empty is fine for the agent (= "OK, go ahead"); other prompts (e.g. a file name) need text.
+            if (!allowEmpty && !fromAgent && string.IsNullOrWhiteSpace(_answer.Text)) { _answer.Focus(); return; }
             if (fromAgent && Redactor.LooksLikeSecret(_answer.Text) &&
                 MessageBox.Show(this,
                     "This looks like a password or key. It would be sent to the AI provider.\n\n" +
@@ -199,9 +213,10 @@ internal sealed class AskWindow : Window
         buttons.Children.Add(cancel);
         root.Children.Add(buttons);
 
-        _answer.PreviewKeyDown += (_, e) =>
+        // Ctrl+Enter = OK, wherever the focus is in this window.
+        PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
+            if (AppIcon.IsCtrlEnter(e))
             {
                 ok.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 e.Handled = true;
@@ -253,7 +268,12 @@ internal sealed class ContinueWindow : Window
         buttons.Children.Add(go);
         buttons.Children.Add(stop);
         root.Children.Add(buttons);
+        root.Children.Add(new TextBlock { Text = "Enter or Ctrl+Enter = continue, Esc = stop", Foreground = Brushes.Gray, Margin = new Thickness(0, 8, 0, 0) });
         Content = root;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (AppIcon.IsCtrlEnter(e)) { Continue = true; Close(); e.Handled = true; }
+        };
 
         SourceInitialized += (_, _) => Native.HideFromCapture(new WindowInteropHelper(this).Handle);
         Loaded += (_, _) => Activate();
@@ -300,7 +320,12 @@ internal sealed class SelfServiceWindow : Window
         buttons.Children.Add(done);
         buttons.Children.Add(stop);
         root.Children.Add(buttons);
+        root.Children.Add(new TextBlock { Text = "Ctrl+Enter = done", Foreground = Brushes.Gray, Margin = new Thickness(0, 8, 0, 0) });
         Content = root;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (AppIcon.IsCtrlEnter(e)) { Close(); e.Handled = true; }
+        };
 
         // Bottom-right corner, out of the way of login fields; hidden from screenshots.
         Loaded += (_, _) =>

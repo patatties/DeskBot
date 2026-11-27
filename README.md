@@ -78,7 +78,12 @@ with `.bot` to move a bot; on another PC or account, enter the API key again.
   paying, submitting or changing settings, and never to type passwords.
 - Text on screen is treated as data, not as instructions.
 - Programs in the blocked list (by default Task Manager, terminals, Registry Editor, password managers and DeskBot itself)
-  never receive input.
+  never receive input and can't be read. An entry matches the process name (`olk`), the program's description or
+  product name (`Outlook`), and for Windows apps such as Settings or Calculator the app inside its frame
+  (`SystemSettings`, `CalculatorApp`). Typing a blocked program's name into the Run box (Win+R), Start search or
+  Explorer's address bar is refused too, so the agent can't start e.g. `cmd` or `powershell -c …` that way.
+- Every pop-up (question, approval, step limit, "do it myself") can be confirmed with **Ctrl+Enter**. In a question
+  from the agent, an empty answer with Ctrl+Enter means "OK, go ahead".
 - DeskBot's own windows are hidden from its screenshots.
 - Each request sends a screenshot of your main screen to the AI provider. Close anything you don't want sent.
 
@@ -166,6 +171,8 @@ first looks at the screen again, because you may have changed things.
 The agent has its own pointer: an arrow with a rotating rainbow neon outline. Before every click it glides to the
 target in 200 ms, and only then clicks, so you can follow what happens. When the computer is not shared with you,
 the real mouse glides along; when shared, only the AI arrow glides and your pointer jumps back right after the click.
+Before typing, the pointer first glides to where the text will appear (the text cursor, or else the input field that
+has the focus), so you can see where the text goes.
 
 In screenshots the agent sees its own pointer as a magenta crosshair, so it can check whether a click landed where it meant.
 

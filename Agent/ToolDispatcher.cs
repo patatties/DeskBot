@@ -267,6 +267,14 @@ internal sealed class ToolDispatcher
             var (px, py) = pointerShot.ToScreen(t.X, t.Y);
             glide = _host.GlideAgentPointerAsync(px, py);
         }
+        else if (call.Name == "type" && await Task.Run(TypingSpot.Find, ct) is { } spot)
+        {
+            // Typing: the pointer first goes to where the text will appear (the text caret or the focused field).
+            // When the computer is not shared, the real mouse goes along (only moved, never clicked).
+            glide = Task.WhenAll(_host.GlideAgentPointerAsync(spot.X, spot.Y),
+                                 _config.ShareWithUser ? Task.CompletedTask : Task.Run(() => Executor.PointAt(spot.X, spot.Y), ct));
+            _log.Write($"Typing at ({spot.X},{spot.Y}) on screen.");
+        }
 
         if (changesScreen)
         {
@@ -298,7 +306,7 @@ internal sealed class ToolDispatcher
 
         // Only act once the AI pointer has arrived (200 ms). When the computer is not shared, the real pointer
         // glides along at the same time inside Execute, so both arrive together.
-        if (_config.ShareWithUser) await glide;
+        if (_config.ShareWithUser || call.Name == "type") await glide;
 
         _log.Write($"> {description}");
         var userPointer = InputController.CursorPosition();
@@ -414,9 +422,8 @@ internal sealed class ToolDispatcher
     private void CheckMayRead(IntPtr window)
     {
         if (window == IntPtr.Zero) throw new InvalidOperationException("No window is in front. Click the window you want to read first.");
-        var process = Native.ProcessNameOfWindow(window);
-        if (process is not null && _config.BlockedProcesses.Contains(process, StringComparer.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"The window in front belongs to '{process}', which DeskBot may not use (blocked in Settings).");
+        if (WindowIdentity.BlockedMatch(window, _config.BlockedProcesses) is { } blockedEntry)
+            throw new InvalidOperationException($"The window in front belongs to '{blockedEntry}', which DeskBot may not use (blocked in Settings).");
         if (_config.BrowserPrivateMode && _browserGuard.Check(window) is { } reason)
             throw new InvalidOperationException(reason);
     }
@@ -558,13 +565,19 @@ internal sealed class ToolDispatcher
     /// </summary>
     private void CheckNotBlocked(ToolCall call)
     {
-        var blocked = new HashSet<string>(_config.BlockedProcesses, StringComparer.OrdinalIgnoreCase);
         foreach (var window in TargetWindows(call))
         {
             var process = Native.ProcessNameOfWindow(window);
-            if (process is not null && blocked.Contains(process))
+            if (WindowIdentity.BlockedMatch(window, _config.BlockedProcesses) is { } blockedEntry)
                 throw new InvalidOperationException(
-                    $"That window belongs to '{process}', which DeskBot may not control (blocked in Settings). " +
+                    $"That window belongs to '{blockedEntry}', which DeskBot may not control (blocked in Settings). " +
+                    "Ask the user to do this step, or choose another way.");
+
+            // Starting a blocked program by typing its name in the Run box, Start search or Explorer's address bar.
+            if (call.Name == "type" && call.Input.TryGetValue("text", out var typedText) &&
+                WindowIdentity.LaunchesBlocked(window, typedText.GetString() ?? "", _config.BlockedProcesses) is { } launched)
+                throw new InvalidOperationException(
+                    $"Typing this would start '{launched}', which is blocked in Settings. DeskBot may not start or use it. " +
                     "Ask the user to do this step, or choose another way.");
 
             if (Native.IsElevatedWindow(window))
