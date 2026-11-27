@@ -966,9 +966,18 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         TestResult.Text = "";
     }
 
+    /// <summary>The green "Recommended for DeskBot" box for the chosen provider (and free-tier service).</summary>
+    private void ShowRecommendation(string provider)
+    {
+        var text = ModelAdvice.Text(provider, SelectedCompatPreset);
+        RecommendedText.Text = text;
+        RecommendedBox.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void ShowCompatHints()
     {
         var preset = CompatPresets.Get(SelectedCompatPreset);
+        ShowRecommendation(Providers.Compat);
         CompatPresetHint.Text = preset.Hint + (preset.KeyUrl.Length > 0 ? $"\nGet a key: {preset.KeyUrl}" : "");
         ServerUrlHint.Text = preset.Id == "other"
             ? "The service's address, ending before /chat/completions (e.g. http://localhost:1234/v1)."
@@ -1042,6 +1051,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         RemoveKeyButton.Visibility = isCli || p == Providers.Ollama ? Visibility.Collapsed : Visibility.Visible;
         TestButton.Content = isCli ? "Check" : "Test connection";
 
+        ShowRecommendation(p);
         ProviderHint.Text = p switch
         {
             Providers.Anthropic => "Pay per use with an API key from console.anthropic.com. Uses Claude's built-in computer-use tools. Fully standalone.",
@@ -1237,6 +1247,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             if (freeOnly)
                 models = models.Where(m => m.Id.EndsWith(":free", StringComparison.OrdinalIgnoreCase) ||
                                            m.Label.Contains("free in / free out", StringComparison.Ordinal)).ToList();
+            models = RecommendedFirst(Providers.OpenRouter, models);
             var current = OpenRouterModelBox.Text;
             _openRouterLabels.Clear();
             OpenRouterModelBox.Items.Clear();
@@ -1248,7 +1259,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             OpenRouterModelBox.Text = current;
             OpenRouterModelInfo.Text = freeOnly
                 ? $"{models.Count} free models can see images and use tools. Free models have low daily limits and often click less accurately."
-                : $"{models.Count} models can see images and use tools. Pick one from the list (you can type to search).";
+                : $"{models.Count} models can see images and use tools. ★ Recommended ones are at the top; pick one (you can type to search).";
         }
         catch (Exception ex)
         {
@@ -1264,6 +1275,16 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
     {
         if (OpenRouterModelBox.SelectedItem is string id && _openRouterLabels.TryGetValue(id, out var label))
             OpenRouterModelInfo.Text = label;
+    }
+
+    /// <summary>Recommended models first (in their own order), each labelled "★ Recommended for DeskBot".</summary>
+    private List<ModelChoice> RecommendedFirst(string provider, List<ModelChoice> models)
+    {
+        var preset = SelectedCompatPreset;
+        return models
+            .Select(m => ModelAdvice.IsRecommended(provider, preset, m.Id) ? m with { Label = "★ Recommended for DeskBot — " + m.Label } : m)
+            .OrderByDescending(m => m.Label.StartsWith('★'))
+            .ToList();
     }
 
     // Ollama / Open WebUI ----------------------------------------------------
@@ -1340,6 +1361,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
                 ? await Task.Run(() => ModelCatalogs.OllamaAsync(url, cts.Token))
                 : await Task.Run(() => ModelCatalogs.OpenWebUiAsync(url, endpoint!.ApiKey!, cts.Token));
             if (SelectedProvider != p) return; // the user switched provider meanwhile
+            models = RecommendedFirst(p, models);
 
             var current = ServerModelBox.Text;
             _serverLabels.Clear();
@@ -1352,7 +1374,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             ServerModelBox.Text = current;
             ServerModelInfo.Text = models.Count == 0
                 ? (p == Providers.Ollama ? "No models installed. Install one first, e.g. 'ollama pull qwen2.5vl:7b'." : "No models available to this key.")
-                : $"{models.Count} models found. Pick one from the list (you can type to search).";
+                : $"{models.Count} models found. ★ Recommended ones are at the top; pick one (you can type to search).";
         }
         catch (Exception ex)
         {

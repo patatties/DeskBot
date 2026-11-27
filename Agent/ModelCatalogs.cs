@@ -26,7 +26,7 @@ internal static class ModelCatalogs
         foreach (var m in root?["data"]?.AsArray() ?? [])
         {
             var id = m?["id"]?.GetValue<string>();
-            if (string.IsNullOrEmpty(id)) continue;
+            if (string.IsNullOrEmpty(id) || id.EndsWith(":batch", StringComparison.OrdinalIgnoreCase)) continue; // batch = slow bulk jobs, not live tasks
             list.Add(new(id, $"{id}  —  {Price(m?["pricing"]?["prompt"])} in / {Price(m?["pricing"]?["completion"])} out per M tokens"));
         }
         return list.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToList();

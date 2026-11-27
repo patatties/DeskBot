@@ -146,6 +146,13 @@
                                     <ComboBoxItem Tag="claude-code" Content="Claude subscription (via Claude Code)" />
                                 </ComboBox>
                                 <TextBlock x:Name="ProviderHint" Style="{StaticResource Hint}" />
+                                <Border x:Name="RecommendedBox" Margin="0,4,0,0" Padding="10,6" Background="#EEF8F1" BorderBrush="#9AD3AE"
+                                        BorderThickness="1" CornerRadius="6">
+                                    <StackPanel>
+                                        <TextBlock Text="Recommended for DeskBot" FontWeight="SemiBold" Foreground="#1E6B3D" />
+                                        <TextBlock x:Name="RecommendedText" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </GroupBox>
 

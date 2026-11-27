@@ -41,6 +41,25 @@ a second provider/model takes over. Conversations can't move between providers, 
 task, a list of what was already done and a new screenshot, and continues from there. It uses the key or address
 saved on the Model tab for that provider. Anthropic, OpenRouter, Ollama, Open WebUI and the free tiers can be a fallback.
 
+### Recommended models
+
+The Model tab shows a green **Recommended for DeskBot** box for the chosen provider (and free-tier service). After
+**Load models**, recommended models are listed first and marked "★ Recommended for DeskBot" when selected; OpenRouter's
+`:batch` variants are left out because they don't work for live tasks. In short:
+
+| Provider | Recommended |
+|---|---|
+| Anthropic | `claude-sonnet-5-5` (best value), `claude-opus-5-5` (most precise) |
+| OpenRouter | `anthropic/claude-sonnet-5.5` or `anthropic/claude-opus-5.5`; Gemini Pro/Flash and GPT also work |
+| Ollama | the largest Qwen-VL model your PC can run (`qwen3-vl`, `qwen2.5vl`) |
+| Gemini free tier | a current Gemini Flash (not Lite) |
+| Groq | a Llama 4 model (Scout or Maverick) |
+| Mistral | Mistral Medium or Large |
+| GitHub Models | `openai/gpt-4.1` or newer |
+| Codex / Claude Code | Codex: leave empty; Claude Code: `sonnet`, or `opus` for the most precise clicking |
+
+Small, "lite", "mini", "nano" and most free models aim poorly; avoid them for games and precise work.
+
 ### Free AI
 
 DeskBot needs a model that can **see images** and **use tools**. Free options, from most private to least:
