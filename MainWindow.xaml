@@ -12,6 +12,8 @@
                 <Button x:Name="UpdateButton" DockPanel.Dock="Right" Content="Check for updates" Click="UpdateNow_Click"
                         Padding="8,1" Margin="0,0,12,0" MinWidth="0" FontSize="12"
                         ToolTip="Look for a new DeskBot version on GitHub and install it in place" />
+                <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Foreground="#555" VerticalAlignment="Center" Margin="12,0,8,0"
+                           ToolTip="The DeskBot version you are running" />
                 <TextBlock x:Name="StatusText" Foreground="#333" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>

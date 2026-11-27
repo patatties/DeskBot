@@ -68,6 +68,8 @@ public partial class MainWindow : Window, IAgentHost
         RefreshRuns();
         UpdateModeText();
         UpdateSpendText();
+        VersionText.Text = $"DeskBot v{Updater.CurrentVersion}";
+        Title = $"DeskBot v{Updater.CurrentVersion}";
 
         StatusText.Text = home.CreatedNew
             ? $"Created a new data folder: {home.Root}"
