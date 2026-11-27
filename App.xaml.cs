@@ -55,6 +55,20 @@ public partial class App : Application
         var config = BotConfig.Load(home, out var configWarning);
         home.CleanupOldLogs(config.EffectiveRetentionDays);
 
+        // First start (or a changed warning): every point must be confirmed before DeskBot can be used.
+        if (config.AcceptedDisclaimer < Ui.DisclaimerWindow.Version)
+        {
+            var disclaimer = new Ui.DisclaimerWindow(config.StopHotkey);
+            disclaimer.ShowDialog();
+            if (!disclaimer.Accepted)
+            {
+                Shutdown(0);
+                return;
+            }
+            config.AcceptedDisclaimer = Ui.DisclaimerWindow.Version;
+            config.Save(home);
+        }
+
         var startHidden = e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase) || config.StartMinimized;
 
         // Password-protected keys stay locked during the update check (the public repository needs no token),

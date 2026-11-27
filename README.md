@@ -1,6 +1,12 @@
 # DeskBot
 
-A Windows program that lets an AI (Claude) operate your computer: it sees the screen,
+> ⚠️ **Experimental software. No warranty of any kind.** DeskBot lets an AI control your real mouse and keyboard and
+> sends screenshots of your screen to an AI provider. It can make mistakes that cannot be undone. It is not guaranteed
+> to be safe, reliable or sensible to use: use it entirely at your own risk, keep watching it while it works, and don't
+> use it where mistakes could cause harm. Provided "AS IS" under the [Apache License 2.0](LICENSE). At the first start,
+> DeskBot asks you to confirm each of these points.
+
+A Windows program that lets an AI operate your computer: it sees the screen,
 moves the mouse and types, under your normal user account. No administrator rights,
 no installation: one `DeskBot.exe` plus a `.bot` folder next to it.
 
@@ -20,6 +26,7 @@ no installation: one `DeskBot.exe` plus a `.bot` folder next to it.
 | OpenRouter API key | Key from openrouter.ai/keys | Pay per use. **Load models** lists every model that can see images and use tools. Strong vision models click most accurately. Fully standalone. |
 | Ollama (local) | Ollama running on this PC or in your network, with a model that can see images and use tools (e.g. `ollama pull qwen2.5vl:7b`) | Free and private: screenshots never leave your network. **Load models** shows which installed models are suitable. Set Ollama's context length to at least 32k. Local models click less accurately than large cloud models. |
 | Open WebUI | Your Open WebUI server address and an API key (Settings → Account → API keys) | Uses any model your Open WebUI offers (local Ollama models or connected APIs). Costs are only counted when the server reports them. |
+| Free tiers & other APIs | A free API key from Google AI Studio (Gemini), Groq, Mistral or GitHub (Models), or the address of any other OpenAI-compatible service (LM Studio, vLLM…) | See **Free AI** below. |
 | ChatGPT subscription | OpenAI's **Codex** program, signed in with your ChatGPT account | Uses your ChatGPT usage limits. Needs Node.js + Codex on the PC (**Install…** button). |
 | Claude subscription | Anthropic's **Claude Code** program, signed in with your Claude account | Uses your Claude usage limits. Needs Claude Code on the PC (**Install…** button). |
 
@@ -32,7 +39,29 @@ Screenshots use a lot of your subscription allowance, so long tasks can reach th
 **Fallback model** (Model tab): when the main model fails during a task (outage, rate limit, no credit, server down),
 a second provider/model takes over. Conversations can't move between providers, so the fallback starts fresh with the
 task, a list of what was already done and a new screenshot, and continues from there. It uses the key or address
-saved on the Model tab for that provider. Anthropic, OpenRouter, Ollama and Open WebUI can be a fallback.
+saved on the Model tab for that provider. Anthropic, OpenRouter, Ollama, Open WebUI and the free tiers can be a fallback.
+
+### Free AI
+
+DeskBot needs a model that can **see images** and **use tools**. Free options, from most private to least:
+
+- **Ollama** (provider "Ollama"): runs on your own computer. Free and private, but needs a capable PC and local models
+  click less precisely.
+- **OpenRouter free models**: tick **Free models only** before **Load models**. Low daily limits (about 50 requests a
+  day, more after buying credit), and the providers behind free models may log what you send.
+- **Free tiers & other APIs** (provider): choose a service, paste its free API key, click **Load models**:
+  - **Google Gemini** (key from aistudio.google.com): Flash models can see images and use tools. Per-minute and per-day
+    limits that Google changes now and then; on the free tier Google may use what you send to improve its products.
+  - **Groq**: very fast free tier; only some models accept images, pick one that does.
+  - **Mistral**: free/experiment plans have changed often and may require that your data is used for training.
+  - **GitHub Models**: free with a GitHub account and a token with "Models: read", low daily limits per model. If no
+    list appears, type the model name.
+  - **Other**: any OpenAI-compatible endpoint, e.g. LM Studio (`http://localhost:1234/v1`) or vLLM.
+
+Free tiers say "too many requests" quickly. DeskBot then waits as long as the service asks (or 10, 20, 40 s) and tries
+again, up to 4 times, showing this on the avatar. When a daily limit is reached it stops waiting, so a **fallback
+model** can take over. Free limits and models change often: check each service's own page. Never use a free tier on
+screens with private data, since what you send may be used for training.
 
 **Emergency stop:** press **Ctrl+Alt+Escape** at any time (changeable in Settings), or use the tray icon.
 While DeskBot is in control, a red banner is shown at the top of the screen.
@@ -128,8 +157,9 @@ once, and it is useless after 2 minutes. (An update found at start, before you t
 
 ## API and MCP server
 
-Settings → **API and MCP server (local)** lets other programs on this computer control DeskBot. Off by default; no admin
-rights needed.
+Settings → **API and MCP server (local)** lets other programs on this computer control DeskBot. The **REST API** and the
+**MCP server** are switched on and off separately; both are off by default and the choice is remembered. No admin
+rights needed. Both share one port and one token.
 
 - **REST** at `http://127.0.0.1:8765/api`: `GET /api/status`, `GET /api/activity?lines=50`, `POST /api/tasks`
   `{"task": "...", "wait_seconds": 120}`, `POST /api/continue` `{"direction": "..."}`, `POST /api/pause`, `/api/resume`,
@@ -288,6 +318,14 @@ Under the avatar a small label shows the cost of this task and the total for thi
 orange from 80% of the task or month limit.
 Subscriptions (Codex, Claude Code) cost nothing per step and are not counted. Ollama runs locally and costs $0.
 Open WebUI does not always report costs; then the label says "Cost not reported".
+
+## License and disclaimer
+
+DeskBot is licensed under the [Apache License, Version 2.0](LICENSE). Copyright 2026 patatties (see [NOTICE](NOTICE)).
+
+It is experimental software, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
+express or implied (sections 7 and 8 of the license). You are responsible for how you use it, for what it does on your
+computer, and for any costs of the AI providers you connect.
 
 ## Building (only needed to make a new DeskBot.exe)
 

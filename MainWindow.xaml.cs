@@ -153,19 +153,27 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             await _api.DisposeAsync();
             _api = null;
         }
-        if (!_config.ApiEnabled)
+        if (!_config.RestApiEnabled && !_config.McpEnabled)
         {
-            ApiStatusText.Text = "Off.";
+            ApiStatusText.Text = "Both are off.";
+            ShowApiToken();
             return;
         }
         try
         {
             var token = _secrets.Get(SecretStore.ApiToken) ?? NewApiToken();
-            var server = new Api.ApiServer(this, _config.ApiPort, token);
+            var server = new Api.ApiServer(this, _config.ApiPort, token)
+            {
+                RestEnabled = _config.RestApiEnabled,
+                McpEnabled = _config.McpEnabled,
+            };
             server.Log += line => Dispatcher.BeginInvoke(() => AddLog($"{DateTime.Now:HH:mm:ss}  {line}"));
             server.Start();
             _api = server;
-            ApiStatusText.Text = $"On: {server.BaseUrl}/api (REST) and {server.BaseUrl}/mcp (MCP). Only this computer can connect.";
+            var parts = new List<string>();
+            if (_config.RestApiEnabled) parts.Add($"REST API on {server.BaseUrl}/api");
+            if (_config.McpEnabled) parts.Add($"MCP server on {server.BaseUrl}/mcp");
+            ApiStatusText.Text = $"On: {string.Join(" and ", parts)}. Only this computer can connect.";
         }
         catch (Exception ex)
         {
@@ -925,7 +933,41 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
     private string? _shownServerProvider;
     private bool _loadingModelTab;
 
-    private static bool IsServer(string provider) => provider is Providers.Ollama or Providers.OpenWebUi;
+    private static bool IsServer(string provider) => provider is Providers.Ollama or Providers.OpenWebUi or Providers.Compat;
+
+    /// <summary>The preset chosen in the "Service" box (Free tiers &amp; other APIs).</summary>
+    private string SelectedCompatPreset => (CompatPresetBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "gemini";
+
+    /// <summary>Name of the secret holding the key for what the server panel shows now.</summary>
+    private string ServerKeyName(string provider) =>
+        provider == Providers.Compat ? CompatPresets.KeyName(SelectedCompatPreset) : SecretStore.OpenWebUiKey;
+
+    private void ShowServerKeyStatus(string provider) =>
+        ServerKeyStatus.Text = _secrets.Has(ServerKeyName(provider)) ? "A key is saved." : "No key saved yet.";
+
+    /// <summary>Another free-tier service chosen: its own address, key and models.</summary>
+    private void CompatPresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized || _loadingModelTab || SelectedProvider != Providers.Compat) return;
+        var preset = CompatPresets.Get(SelectedCompatPreset);
+        ServerUrlBox.Text = preset.BaseUrl;
+        ServerModelBox.Items.Clear();
+        _serverLabels.Clear();
+        ServerModelBox.Text = "";
+        ServerKeyBox.Password = "";
+        ShowCompatHints();
+        ShowServerKeyStatus(Providers.Compat);
+        TestResult.Text = "";
+    }
+
+    private void ShowCompatHints()
+    {
+        var preset = CompatPresets.Get(SelectedCompatPreset);
+        CompatPresetHint.Text = preset.Hint + (preset.KeyUrl.Length > 0 ? $"\nGet a key: {preset.KeyUrl}" : "");
+        ServerUrlHint.Text = preset.Id == "other"
+            ? "The service's address, ending before /chat/completions (e.g. http://localhost:1234/v1)."
+            : "Filled in for this service; only change it if the service tells you to.";
+    }
 
     private string SelectedProvider =>
         (ProviderBox.SelectedItem as ComboBoxItem)?.Tag as string ?? Providers.Anthropic;
@@ -940,9 +982,12 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         _serverEdits.Clear();
         _serverEdits[Providers.Ollama] = (_config.OllamaUrl, _config.OllamaModel);
         _serverEdits[Providers.OpenWebUi] = (_config.OpenWebUiUrl, _config.OpenWebUiModel);
+        _serverEdits[Providers.Compat] = (CompatPresets.UrlFor(_config.CompatPreset, _config.CompatUrl), _config.CompatModel);
+        foreach (ComboBoxItem item in CompatPresetBox.Items)
+            if ((string)item.Tag == CompatPresets.Get(_config.CompatPreset).Id) CompatPresetBox.SelectedItem = item;
+        if (CompatPresetBox.SelectedItem is null) CompatPresetBox.SelectedIndex = 0;
         _shownServerProvider = null;
         ServerKeyBox.Password = "";
-        ServerKeyStatus.Text = _secrets.Has(SecretStore.OpenWebUiKey) ? "A key is saved." : "No key saved yet.";
 
         foreach (ComboBoxItem item in ProviderBox.Items)
             if ((string)item.Tag == _config.Provider) ProviderBox.SelectedItem = item;
@@ -999,6 +1044,10 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
                                 "Needs a model that can see images and use tools; local models click less accurately than large cloud models.",
             Providers.OpenWebUi => "Uses the models of your own Open WebUI server (local Ollama models or the APIs connected to it), with an Open WebUI API key. " +
                                    "Costs are only counted when the server reports them.",
+            Providers.Compat => "Free tiers of Google Gemini, Groq, Mistral and GitHub Models, or any other OpenAI-compatible service. " +
+                                "Free tiers have per-minute and per-day limits: DeskBot waits when asked to slow down, and a fallback model " +
+                                "(below) can take over when the daily limit is reached. Several free tiers may use what you send, " +
+                                "including screenshots, for training. For free AND private, use Ollama.",
             Providers.Codex => "Uses your ChatGPT subscription through OpenAI's official Codex program, which you sign in to yourself. Needs Codex installed on this PC. Counts toward your ChatGPT usage limits.",
             _ => "Uses your Claude subscription through Anthropic's official Claude Code program, which you sign in to yourself. Needs Claude Code installed on this PC. Counts toward your Claude usage limits.",
         };
@@ -1028,12 +1077,17 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             _shownServerProvider = p;
             var (url, model) = _serverEdits.TryGetValue(p, out var s) ? s : ("", "");
             var isOllama = p == Providers.Ollama;
-            ServerGroup.Header = isOllama ? "Ollama server" : "Open WebUI server";
+            var isCompat = p == Providers.Compat;
+            ServerGroup.Header = isOllama ? "Ollama server" : isCompat ? "Service" : "Open WebUI server";
+            CompatPresetPanel.Visibility = isCompat ? Visibility.Visible : Visibility.Collapsed;
             ServerUrlBox.Text = url;
             ServerUrlHint.Text = isOllama
                 ? $"Usually {BotConfig.DefaultOllamaUrl}. Use another computer's address to run the model there (screenshots are sent to it)."
                 : $"The address you open Open WebUI on, e.g. {BotConfig.DefaultOpenWebUiUrl}. Screenshots are sent to this server.";
+            if (isCompat) ShowCompatHints();
+            ServerKeyGroup.Header = isCompat ? "API key" : "Open WebUI API key";
             ServerKeyGroup.Visibility = isOllama ? Visibility.Collapsed : Visibility.Visible;
+            if (!isOllama) ShowServerKeyStatus(p);
             ServerModelBox.Items.Clear();
             _serverLabels.Clear();
             ServerModelBox.Text = model;
@@ -1043,7 +1097,9 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             ServerModelHint.Text = isOllama
                 ? "Install a model first, e.g. 'ollama pull qwen2.5vl:7b'. In Ollama's settings, set the context length to at least 32k; " +
                   "with the default size the instructions and screenshots get cut off and the model loses track."
-                : "Choose a model that can see images and use tools. For an Ollama model behind Open WebUI, also raise its context length (at least 32k).";
+                : isCompat
+                    ? "DeskBot needs a model that accepts images and can use tools. Not every free model can; if a task fails at once, try another."
+                    : "Choose a model that can see images and use tools. For an Ollama model behind Open WebUI, also raise its context length (at least 32k).";
         }
         else
         {
@@ -1082,13 +1138,21 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         (_config.ClaudeCodeModel, _config.ClaudeCodePath) = Trimmed(_cliEdits[Providers.ClaudeCode]);
         (_config.OllamaUrl, _config.OllamaModel) = Trimmed(_serverEdits[Providers.Ollama]);
         (_config.OpenWebUiUrl, _config.OpenWebUiModel) = Trimmed(_serverEdits[Providers.OpenWebUi]);
+        var compatPreset = SelectedCompatPreset;
+        var (compatUrl, compatModel) = Trimmed(_serverEdits[Providers.Compat]);
+        _config.CompatPreset = compatPreset;
+        // Keep following the preset's address unless the user typed another one.
+        _config.CompatUrl = compatUrl.TrimEnd('/') == CompatPresets.Get(compatPreset).BaseUrl ? "" : compatUrl;
+        _config.CompatModel = compatModel;
         _config.FallbackProvider = (FallbackProviderBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         _config.FallbackModel = FallbackModelBox.Text.Trim();
         _config.Save(_home);
 
         if (KeyBox.Password.Trim().Length > 0) _secrets.Set(SecretStore.AnthropicKey, KeyBox.Password);
         if (OpenRouterKeyBox.Password.Trim().Length > 0) _secrets.Set(SecretStore.OpenRouterKey, OpenRouterKeyBox.Password);
-        if (ServerKeyBox.Password.Trim().Length > 0) _secrets.Set(SecretStore.OpenWebUiKey, ServerKeyBox.Password);
+        // The key box belongs to whatever the server panel shows now (Open WebUI, or the chosen free-tier service).
+        if (ServerKeyBox.Password.Trim().Length > 0 && _shownServerProvider is Providers.OpenWebUi or Providers.Compat)
+            _secrets.Set(ServerKeyName(_shownServerProvider), ServerKeyBox.Password);
 
         LoadModelTab();
         TestResult.Text = "Saved.";
@@ -1143,6 +1207,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         {
             Providers.OpenRouter => SecretStore.OpenRouterKey,
             Providers.OpenWebUi => SecretStore.OpenWebUiKey,
+            Providers.Compat => CompatPresets.KeyName(SelectedCompatPreset),
             _ => SecretStore.AnthropicKey,
         };
         if (MessageBox.Show("Remove the saved API key for this provider?", "DeskBot", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
@@ -1162,6 +1227,10 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var models = await Task.Run(() => ModelCatalogs.OpenRouterAsync(cts.Token));
+            var freeOnly = OpenRouterFreeOnly.IsChecked == true;
+            if (freeOnly)
+                models = models.Where(m => m.Id.EndsWith(":free", StringComparison.OrdinalIgnoreCase) ||
+                                           m.Label.Contains("free in / free out", StringComparison.Ordinal)).ToList();
             var current = OpenRouterModelBox.Text;
             _openRouterLabels.Clear();
             OpenRouterModelBox.Items.Clear();
@@ -1171,7 +1240,9 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
                 OpenRouterModelBox.Items.Add(id);
             }
             OpenRouterModelBox.Text = current;
-            OpenRouterModelInfo.Text = $"{models.Count} models can see images and use tools. Pick one from the list (you can type to search).";
+            OpenRouterModelInfo.Text = freeOnly
+                ? $"{models.Count} free models can see images and use tools. Free models have low daily limits and often click less accurately."
+                : $"{models.Count} models can see images and use tools. Pick one from the list (you can type to search).";
         }
         catch (Exception ex)
         {
@@ -1196,13 +1267,26 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
     /// <summary>The address, key and model currently typed for Ollama / Open WebUI (falling back to the saved key).</summary>
     private (ChatEndpoint? Endpoint, string Model, string? Problem) ServerInput(string p)
     {
-        var url = BotConfig.CleanUrl(ServerUrlBox.Text, p == Providers.Ollama ? BotConfig.DefaultOllamaUrl : BotConfig.DefaultOpenWebUiUrl);
+        var fallbackUrl = p switch
+        {
+            Providers.Ollama => BotConfig.DefaultOllamaUrl,
+            Providers.Compat => CompatPresets.Get(SelectedCompatPreset).BaseUrl,
+            _ => BotConfig.DefaultOpenWebUiUrl,
+        };
+        var url = BotConfig.CleanUrl(ServerUrlBox.Text, fallbackUrl);
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             return (null, "", "Enter a valid address, e.g. http://localhost:11434.");
         var model = ServerModelBox.Text.Trim();
         if (p == Providers.Ollama) return (ChatEndpoint.Ollama(url), model, null);
 
-        var key = ServerKeyBox.Password.Trim().Length > 0 ? ServerKeyBox.Password.Trim() : _secrets.Get(SecretStore.OpenWebUiKey);
+        var key = ServerKeyBox.Password.Trim().Length > 0 ? ServerKeyBox.Password.Trim() : _secrets.Get(ServerKeyName(p));
+        if (p == Providers.Compat)
+        {
+            var preset = CompatPresets.Get(SelectedCompatPreset);
+            return key is null && preset.Id != "other"
+                ? (null, model, $"Enter your {preset.Name.Split(" — ")[0]} API key first.")
+                : (ChatEndpoint.Compat(preset.Name.Split(" — ")[0], url, key), model, null);
+        }
         return key is null
             ? (null, model, "Enter an Open WebUI API key first.")
             : (ChatEndpoint.OpenWebUi(url, key), model, null);
@@ -1242,8 +1326,11 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var url = BotConfig.CleanUrl(ServerUrlBox.Text, "");
-            var models = p == Providers.Ollama
+            var url = BotConfig.CleanUrl(ServerUrlBox.Text, p == Providers.Compat ? CompatPresets.Get(SelectedCompatPreset).BaseUrl : "");
+            var compatPreset = SelectedCompatPreset;
+            var models = p == Providers.Compat
+                ? await Task.Run(() => ModelCatalogs.CompatAsync(compatPreset, url, endpoint!.ApiKey, cts.Token))
+                : p == Providers.Ollama
                 ? await Task.Run(() => ModelCatalogs.OllamaAsync(url, cts.Token))
                 : await Task.Run(() => ModelCatalogs.OpenWebUiAsync(url, endpoint!.ApiKey!, cts.Token));
             if (SelectedProvider != p) return; // the user switched provider meanwhile
@@ -1341,6 +1428,10 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         Providers.Ollama when string.IsNullOrWhiteSpace(_config.OllamaModel) => "Choose an Ollama model on the Model tab first.",
         Providers.OpenWebUi when _secrets.Get(SecretStore.OpenWebUiKey) is null => "Enter your Open WebUI API key on the Model tab first.",
         Providers.OpenWebUi when string.IsNullOrWhiteSpace(_config.OpenWebUiModel) => "Choose an Open WebUI model on the Model tab first.",
+        Providers.Compat when CompatPresets.Get(_config.CompatPreset).Id != "other" &&
+                              _secrets.Get(CompatPresets.KeyName(_config.CompatPreset)) is null =>
+            $"Enter your {CompatPresets.Get(_config.CompatPreset).Name.Split(" — ")[0]} API key on the Model tab first.",
+        Providers.Compat when string.IsNullOrWhiteSpace(_config.CompatModel) => "Choose a model on the Model tab first.",
         Providers.Codex when CliTools.Locate(CliTools.Codex, _config.CodexPath) is null => "Codex is not installed. Install it on the Model tab first.",
         Providers.ClaudeCode when CliTools.Locate(CliTools.ClaudeCode, _config.ClaudeCodePath) is null => "Claude Code is not installed. Install it on the Model tab first.",
         _ => null,
@@ -1503,7 +1594,8 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         AllScreensCheck.IsChecked = _config.UseAllScreens;
         SnapClicksCheck.IsChecked = _config.SnapClicks;
         CloseupsCheck.IsChecked = _config.PointerCloseups;
-        ApiEnabledCheck.IsChecked = _config.ApiEnabled;
+        RestApiCheck.IsChecked = _config.RestApiEnabled;
+        McpCheck.IsChecked = _config.McpEnabled;
         ApiPortBox.Text = _config.ApiPort.ToString();
         AllScreensCheck.ToolTip = $"Screens found: {ScreenCapture.DescribeScreens()}";
         PrivateBrowserCheck.IsChecked = _config.BrowserPrivateMode;
@@ -1729,8 +1821,9 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         _config.AutoUpdate = AutoUpdateCheck.IsChecked == true;
         _config.UpdateRepo = UpdateRepoBox.Text;
         if (GitHubTokenBox.Password.Trim().Length > 0) _secrets.Set(SecretStore.GitHubToken, GitHubTokenBox.Password);
-        var apiChanged = _config.ApiEnabled != (ApiEnabledCheck.IsChecked == true) || _config.ApiPort != apiPort;
-        _config.ApiEnabled = ApiEnabledCheck.IsChecked == true;
+        var apiChanged = _config.RestApiEnabled != (RestApiCheck.IsChecked == true) || _config.McpEnabled != (McpCheck.IsChecked == true) || _config.ApiPort != apiPort;
+        _config.RestApiEnabled = RestApiCheck.IsChecked == true;
+        _config.McpEnabled = McpCheck.IsChecked == true;
         _config.ApiPort = apiPort;
         var privacyTurnedOn = PrivacyCheck.IsChecked == true && !_config.PrivacyMode;
         _config.PrivacyMode = PrivacyCheck.IsChecked == true;

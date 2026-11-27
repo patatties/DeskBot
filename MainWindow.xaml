@@ -126,6 +126,7 @@
                                     <ComboBoxItem Tag="openrouter" Content="OpenRouter API key (choose from many models)" />
                                     <ComboBoxItem Tag="ollama" Content="Ollama (local models, free)" />
                                     <ComboBoxItem Tag="openwebui" Content="Open WebUI (your own server)" />
+                                    <ComboBoxItem Tag="compat" Content="Free tiers &amp; other APIs (Gemini, Groq, Mistral, GitHub Models…)" />
                                     <ComboBoxItem Tag="codex" Content="ChatGPT subscription (via Codex)" />
                                     <ComboBoxItem Tag="claude-code" Content="Claude subscription (via Claude Code)" />
                                 </ComboBox>
@@ -142,6 +143,8 @@
                                                   SelectionChanged="OpenRouterModelBox_SelectionChanged" />
                                         <Button x:Name="LoadModelsButton" Content="Load models" Click="LoadModels_Click" Margin="8,0,0,0" />
                                     </StackPanel>
+                                    <CheckBox x:Name="OpenRouterFreeOnly" Content="Free models only (limited to about 50 requests a day; more with credit)" Margin="0,6,0,0"
+                                              ToolTip="OpenRouter's ':free' models cost nothing but have low daily limits, and their providers may log or train on what you send." />
                                     <TextBlock x:Name="OpenRouterModelInfo" Style="{StaticResource Hint}"
                                                Text="Click 'Load models' to list the models that can see images and use tools (needed to control the desktop)." />
                                     <TextBlock Style="{StaticResource Hint}"
@@ -162,6 +165,17 @@
                         <StackPanel x:Name="ServerPanel" Visibility="Collapsed">
                             <GroupBox x:Name="ServerGroup" Header="Server">
                                 <StackPanel>
+                                    <StackPanel x:Name="CompatPresetPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                                        <ComboBox x:Name="CompatPresetBox" Width="420" HorizontalAlignment="Left"
+                                                  SelectionChanged="CompatPresetBox_SelectionChanged">
+                                            <ComboBoxItem Tag="gemini" Content="Google Gemini — free tier (AI Studio key)" />
+                                            <ComboBoxItem Tag="groq" Content="Groq — free tier" />
+                                            <ComboBoxItem Tag="mistral" Content="Mistral — free / experiment plan" />
+                                            <ComboBoxItem Tag="github" Content="GitHub Models — free with a GitHub account" />
+                                            <ComboBoxItem Tag="other" Content="Other OpenAI-compatible service" />
+                                        </ComboBox>
+                                        <TextBlock x:Name="CompatPresetHint" Style="{StaticResource Hint}" />
+                                    </StackPanel>
                                     <TextBlock Text="Address" Margin="0,0,0,2" />
                                     <TextBox x:Name="ServerUrlBox" Width="420" HorizontalAlignment="Left" />
                                     <TextBlock x:Name="ServerUrlHint" Style="{StaticResource Hint}" />
@@ -250,6 +264,7 @@
                                     <ComboBoxItem Tag="openrouter" Content="OpenRouter API key" />
                                     <ComboBoxItem Tag="ollama" Content="Ollama (local)" />
                                     <ComboBoxItem Tag="openwebui" Content="Open WebUI" />
+                                    <ComboBoxItem Tag="compat" Content="Free tiers &amp; other APIs" />
                                 </ComboBox>
                                 <TextBlock Text="Model (optional)" Margin="0,6,0,2" />
                                 <TextBox x:Name="FallbackModelBox" Width="380" HorizontalAlignment="Left" />
@@ -428,7 +443,9 @@
                         </GroupBox>
                         <GroupBox Header="API and MCP server (local)">
                             <StackPanel>
-                                <CheckBox x:Name="ApiEnabledCheck" Content="Let other programs on this computer control DeskBot (REST API and MCP server)" Margin="0,2" />
+                                <TextBlock Text="Let other programs on this computer control DeskBot through:" Margin="0,0,0,2" />
+                                <CheckBox x:Name="RestApiCheck" Content="REST API (/api) — for scripts and your own programs" Margin="0,2" />
+                                <CheckBox x:Name="McpCheck" Content="MCP server (/mcp) — for AI clients such as Claude Code or Claude Desktop" Margin="0,2" />
                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                     <TextBlock Text="Port" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <TextBox x:Name="ApiPortBox" Width="80" />

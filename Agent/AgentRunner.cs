@@ -222,11 +222,23 @@ public sealed class AgentRunner
 
     /// <summary>A task conversation (with the computer actions) with an API provider.</summary>
     /// <param name="model">The model to use; null = the one saved for that provider.</param>
-    private IModelSession CreateSession(string provider, string? model, string system) =>
-        SessionFactory.Create(_config, _secrets, provider, model, system,
+    private IModelSession CreateSession(string provider, string? model, string system)
+    {
+        var session = SessionFactory.Create(_config, _secrets, provider, model, system,
             // Claude's computer tool assumes full-screen screenshots, so window_screenshot is only for other providers.
             BotTools.Definitions(_config.AllowLearning, ScreenCount, windowScreenshot: provider != Providers.Anthropic),
             computer: true);
+        if (session is ChatCompletionsSession chat)
+        {
+            // Free tiers often say "too many requests": show the user that DeskBot is waiting, not stuck.
+            chat.OnWait = message =>
+            {
+                _log?.Write(message);
+                _host.SetActivity(AgentMood.Paused, message);
+            };
+        }
+        return session;
+    }
 
     // The most recent actions and progress notes of this task, for handing it over (fallback model, after an update).
     private readonly Queue<string> _recent = new();

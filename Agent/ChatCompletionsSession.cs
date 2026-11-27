@@ -29,6 +29,10 @@ public sealed record ChatEndpoint(string Name, string ChatUrl, string? ApiKey, b
     /// <param name="baseUrl">e.g. http://localhost:3000</param>
     public static ChatEndpoint OpenWebUi(string baseUrl, string apiKey) =>
         new("Open WebUI", baseUrl.TrimEnd('/') + "/api/chat/completions", apiKey, Free: false, TimeSpan.FromMinutes(15));
+
+    /// <param name="baseUrl">The service URL ending before /chat/completions, e.g. https://api.groq.com/openai/v1</param>
+    public static ChatEndpoint Compat(string name, string baseUrl, string? apiKey) =>
+        new(name, baseUrl.TrimEnd('/') + "/chat/completions", string.IsNullOrWhiteSpace(apiKey) ? null : apiKey, Free: false, TimeSpan.FromMinutes(10));
 }
 
 /// <summary>
@@ -46,6 +50,9 @@ internal sealed class ChatCompletionsSession : IModelSession
     internal static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     private readonly ChatEndpoint _endpoint;
+
+    /// <summary>Told when DeskBot waits for a rate limit, so the user sees why nothing happens.</summary>
+    public Action<string>? OnWait { get; set; }
     private readonly string _model;
     private readonly JsonArray _tools = [];
     private readonly List<JsonObject> _messages = [];
@@ -100,7 +107,7 @@ internal sealed class ChatCompletionsSession : IModelSession
             ["stream"] = false,
         };
 
-        var root = await PostAsync(_endpoint, body, ct);
+        var root = await PostAsync(_endpoint, body, ct, OnWait);
         var choice = root["choices"]?[0] ?? throw new InvalidOperationException($"{_endpoint.Name} returned no answer.");
         if (choice["error"] is JsonNode choiceError)
             throw new InvalidOperationException($"{_endpoint.Name} / model error: {choiceError["message"] ?? choiceError}");
@@ -232,7 +239,45 @@ internal sealed class ChatCompletionsSession : IModelSession
         _ => "",
     };
 
-    internal static async Task<JsonNode> PostAsync(ChatEndpoint endpoint, JsonObject body, CancellationToken ct)
+    /// <summary>The server asked to slow down (429) or is briefly overloaded (503).</summary>
+    private sealed class RateLimitedException(TimeSpan? retryAfter, string message) : Exception(message)
+    {
+        public TimeSpan? RetryAfter { get; } = retryAfter;
+    }
+
+    private const int MaxRateLimitRetries = 4;
+    private static readonly TimeSpan MaxRateLimitWait = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// Posts a request. When the service says "too many requests" (common on free tiers) DeskBot waits as long as it
+    /// asks (or 10, 20, 40 s) and tries again, up to 4 times. A long wait (a daily limit) is not waited for: the error
+    /// goes up, so the fallback model can take over.
+    /// </summary>
+    internal static async Task<JsonNode> PostAsync(ChatEndpoint endpoint, JsonObject body, CancellationToken ct, Action<string>? onWait = null)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await PostOnceAsync(endpoint, body, ct);
+            }
+            catch (RateLimitedException ex) when (attempt <= MaxRateLimitRetries)
+            {
+                var wait = ex.RetryAfter ?? TimeSpan.FromSeconds(10 * Math.Pow(2, attempt - 1));
+                if (wait > MaxRateLimitWait)
+                    throw new InvalidOperationException($"{ex.Message} The limit resets in {Math.Ceiling(wait.TotalMinutes)} minutes.");
+                if (wait < TimeSpan.FromSeconds(1)) wait = TimeSpan.FromSeconds(1);
+                onWait?.Invoke($"{endpoint.Name} asks to slow down (rate limit); waiting {Math.Ceiling(wait.TotalSeconds)} s and trying again ({attempt}/{MaxRateLimitRetries})…");
+                await Task.Delay(wait, ct);
+            }
+            catch (RateLimitedException ex)
+            {
+                throw new InvalidOperationException(ex.Message + " Still limited after several tries; free tiers have per-minute and per-day limits.");
+            }
+        }
+    }
+
+    private static async Task<JsonNode> PostOnceAsync(ChatEndpoint endpoint, JsonObject body, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint.ChatUrl)
         {
@@ -269,6 +314,14 @@ internal sealed class ChatCompletionsSession : IModelSession
             var error = root?["error"];
             var errorMessage = error is JsonValue ev && ev.TryGetValue<string>(out var es) ? es
                 : error?["message"]?.GetValue<string>() ?? root?["detail"]?.ToString();
+            if ((int)response.StatusCode is 429 or 503)
+            {
+                var retry = response.Headers.RetryAfter is { } ra
+                    ? ra.Delta ?? (ra.Date is { } d ? d - DateTimeOffset.UtcNow : null)
+                    : null;
+                throw new RateLimitedException(retry,
+                    $"{endpoint.Name} error {(int)response.StatusCode}: {errorMessage ?? Shorten(text, 200)}.");
+            }
             if (!response.IsSuccessStatusCode || errorMessage is not null)
             {
                 var hint = (int)response.StatusCode switch

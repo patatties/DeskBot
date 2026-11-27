@@ -94,6 +94,52 @@ internal static class ModelCatalogs
         }
     }
 
+    /// <summary>
+    /// Models of an OpenAI-compatible service (free tiers and others). Most answer GET {base}/models; GitHub Models has
+    /// its own catalog. Where the service says which models accept images, those come first.
+    /// </summary>
+    public static async Task<List<ModelChoice>> CompatAsync(string presetId, string baseUrl, string? apiKey, CancellationToken ct)
+    {
+        var url = presetId == "github" ? "https://models.github.ai/catalog/models" : baseUrl.TrimEnd('/') + "/models";
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        HttpResponseMessage response;
+        try { response = await Http.SendAsync(request, ct); }
+        catch (HttpRequestException ex) { throw new InvalidOperationException($"Can't reach {url} ({ex.Message})."); }
+
+        using (response)
+        {
+            if ((int)response.StatusCode is 401 or 403) throw new InvalidOperationException("The service refused the API key.");
+            if ((int)response.StatusCode == 400) throw new InvalidOperationException("The service did not accept the API key (400). Check it.");
+            response.EnsureSuccessStatusCode();
+            const string typeIt = "This service did not return a model list. Type the model name yourself (see the service's website).";
+            JsonNode? json;
+            try { json = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct)); }
+            catch (System.Text.Json.JsonException) { throw new InvalidOperationException(typeIt); }
+            var items = json as JsonArray ?? json?["data"] as JsonArray ?? json?["models"] as JsonArray
+                        ?? throw new InvalidOperationException(typeIt);
+            var list = new List<(ModelChoice Choice, int Rank)>();
+            foreach (var m in items)
+            {
+                var id = m?["id"]?.GetValue<string>() ?? m?["name"]?.GetValue<string>();
+                if (string.IsNullOrEmpty(id)) continue;
+                if (id.StartsWith("models/", StringComparison.Ordinal)) id = id["models/".Length..]; // Gemini
+                var lower = id.ToLowerInvariant();
+                if (lower.Contains("embed") || lower.Contains("tts") || lower.Contains("whisper") || lower.Contains("guard") ||
+                    lower.Contains("imagen") || lower.Contains("veo") || lower.Contains("audio")) continue; // can't drive a desktop
+
+                // GitHub's catalog says which inputs a model accepts; others don't, so their vision support is unknown.
+                var inputs = m?["supported_input_modalities"] as JsonArray;
+                var vision = inputs?.Any(x => x?.GetValue<string>() == "image");
+                var name = m?["name"]?.GetValue<string>();
+                var note = vision switch { true => "  —  accepts images ✓", false => "  —  text only, won't work", _ => "" };
+                var label = id + (name is not null && name != id && !name.StartsWith("models/") ? $"  ({name})" : "") + note;
+                list.Add((new(id, label), vision switch { true => 0, null => 1, false => 2 }));
+            }
+            return list.OrderBy(x => x.Rank).ThenBy(x => x.Choice.Id, StringComparer.OrdinalIgnoreCase).Select(x => x.Choice).ToList();
+        }
+    }
+
     /// <summary>Models available in Open WebUI to the owner of the API key.</summary>
     public static async Task<List<ModelChoice>> OpenWebUiAsync(string baseUrl, string apiKey, CancellationToken ct)
     {

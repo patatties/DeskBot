@@ -81,9 +81,26 @@ public sealed class BotConfig
     /// <summary>After hovering and after clicks in games/canvases, send the model a close-up of its pointer with a coordinate grid.</summary>
     public bool PointerCloseups { get; set; } = true;
 
-    /// <summary>Local API and MCP server (127.0.0.1 only, token required). Off by default.</summary>
-    public bool ApiEnabled { get; set; } = false;
+    /// <summary>Local REST API (127.0.0.1 only, token required). Off by default.</summary>
+    public bool RestApiEnabled { get; set; } = false;
+    /// <summary>Local MCP server (127.0.0.1 only, token required). Off by default.</summary>
+    public bool McpEnabled { get; set; } = false;
+    /// <summary>Port shared by the REST API (/api) and the MCP server (/mcp).</summary>
     public int ApiPort { get; set; } = 8765;
+    /// <summary>Old single switch (v0.5.0), read once and moved to the two switches above.</summary>
+    [JsonPropertyName("apiEnabled")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LegacyApiEnabled { get; set; }
+
+    /// <summary>
+    /// The "Free tiers &amp; other APIs" provider: any OpenAI-compatible Chat Completions service.
+    /// Preset: gemini | groq | mistral | github | other. The API key is kept per preset in secrets.dat.
+    /// </summary>
+    public string CompatPreset { get; set; } = "gemini";
+    public string CompatUrl { get; set; } = "";
+    public string CompatModel { get; set; } = "";
+
+    /// <summary>Version of the first-start warning the user accepted (0 = not yet). Shown again when it changes.</summary>
+    public int AcceptedDisclaimer { get; set; } = 0;
 
     /// <summary>Process names (without .exe) the agent may never send input to.</summary>
     public List<string> BlockedProcesses { get; set; } =
@@ -198,6 +215,14 @@ public sealed class BotConfig
         FallbackProvider = (FallbackProvider ?? "").Trim();
         FallbackModel = (FallbackModel ?? "").Trim();
         if (ApiPort is < 1024 or > 65535) ApiPort = 8765;
+        if (LegacyApiEnabled)
+        {
+            RestApiEnabled = McpEnabled = true; // it was on before the split: keep both on
+            LegacyApiEnabled = false;
+        }
+        CompatPreset = string.IsNullOrWhiteSpace(CompatPreset) ? "gemini" : CompatPreset.Trim().ToLowerInvariant();
+        CompatUrl = (CompatUrl ?? "").Trim().TrimEnd('/');
+        CompatModel = (CompatModel ?? "").Trim();
         UpdateRepo = string.IsNullOrWhiteSpace(UpdateRepo) ? DefaultUpdateRepo : UpdateRepo.Trim().Trim('/');
         OpenWebUiModel ??= "";
         OllamaUrl = CleanUrl(OllamaUrl, DefaultOllamaUrl);

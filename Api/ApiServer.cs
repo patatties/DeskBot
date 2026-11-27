@@ -30,6 +30,11 @@ public sealed class ApiServer : IAsyncDisposable
     private Task? _loop;
 
     public int Port { get; }
+
+    /// <summary>Serve the REST API under /api (switched separately from MCP in Settings).</summary>
+    public bool RestEnabled { get; init; } = true;
+    /// <summary>Serve the MCP server at /mcp.</summary>
+    public bool McpEnabled { get; init; } = true;
     public string BaseUrl => $"http://127.0.0.1:{Port}";
 
     /// <summary>Lines for the DeskBot log (who called what). Never contains the token.</summary>
@@ -92,7 +97,13 @@ public sealed class ApiServer : IAsyncDisposable
             var path = request.Url?.AbsolutePath.TrimEnd('/').ToLowerInvariant() ?? "";
             if (path == "/mcp")
             {
-                await HandleMcpAsync(context);
+                if (!McpEnabled) await WriteJsonAsync(response, 404, Error("The MCP server is turned off in DeskBot's Settings."));
+                else await HandleMcpAsync(context);
+                return;
+            }
+            if (!RestEnabled)
+            {
+                await WriteJsonAsync(response, 404, Error("The REST API is turned off in DeskBot's Settings."));
                 return;
             }
 

@@ -12,8 +12,21 @@ internal static class SessionFactory
         Providers.OpenRouter => config.OpenRouterModel,
         Providers.Ollama => config.OllamaModel,
         Providers.OpenWebUi => config.OpenWebUiModel,
+        Providers.Compat => config.CompatModel,
         _ => "",
     };
+
+    private static ChatCompletionsSession CompatSession(BotConfig config, SecretStore secrets, string model, string system,
+        IReadOnlyList<CustomTool> tools)
+    {
+        var preset = CompatPresets.Get(config.CompatPreset);
+        var url = CompatPresets.UrlFor(preset.Id, config.CompatUrl);
+        if (url.Length == 0) throw new InvalidOperationException("Enter the service's address on the Model tab.");
+        var key = secrets.Get(CompatPresets.KeyName(preset.Id));
+        if (key is null && preset.Id != "other")
+            throw new InvalidOperationException($"No API key for {preset.Name}. Enter it on the Model tab.");
+        return new ChatCompletionsSession(ChatEndpoint.Compat(preset.Name.Split(" — ")[0], url, key), model, system, tools);
+    }
 
     /// <param name="model">The model to use; null or empty = the one saved for that provider.</param>
     /// <param name="tools">DeskBot's tools for this conversation.</param>
@@ -38,6 +51,7 @@ internal static class SessionFactory
             Providers.OpenWebUi => new ChatCompletionsSession(ChatEndpoint.OpenWebUi(config.OpenWebUiUrl,
                 secrets.Get(SecretStore.OpenWebUiKey) ?? throw new InvalidOperationException("No Open WebUI API key. Enter it on the Model tab.")),
                 model, system, chatTools),
+            Providers.Compat => CompatSession(config, secrets, model, system, chatTools),
             _ => throw new InvalidOperationException($"Unknown provider '{provider}'. Choose one on the Model tab."),
         };
     }
