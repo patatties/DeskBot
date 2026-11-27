@@ -30,7 +30,8 @@ internal static class GenericTools
     public static IReadOnlyList<CustomTool> Computer { get; } =
     [
         Tool("screenshot", "Take a screenshot of the screen. Do this first, and after actions to check the result.", []),
-        Tool("zoom", "Get a close-up of a region of the last screenshot to read small text. Coordinates keep referring to the full screenshot.",
+        Tool("zoom", "Get a sharp close-up of a region of the last screenshot, to read small text or to aim precisely at a small target. " +
+            "The close-up has a grid whose labels are full-screenshot coordinates: read the exact coordinates of your target from the labels.",
             ["region"],
             ("region", JsonSerializer.SerializeToElement(new
             {

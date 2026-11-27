@@ -49,6 +49,23 @@ internal static class ClickSnapper
         }
     }
 
+    /// <summary>
+    /// True when UI Automation sees a clickable element at this point. False in games and other apps that draw their
+    /// own content: there the model gets a close-up of its pointer instead. Never takes longer than about half a second.
+    /// </summary>
+    public static bool HasClickableAt(int x, int y)
+    {
+        try
+        {
+            var work = Task.Run(() => ClickableAt(x, y, out _) is not null);
+            return work.Wait(TimeSpan.FromMilliseconds(500)) && work.Result;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static (int X, int Y, string Name)? FindTarget(int x, int y, double scale)
     {
         var hit = ClickableAt(x, y, out var hitWindow);

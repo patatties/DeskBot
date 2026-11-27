@@ -14,6 +14,8 @@ public static class Program
     {
         if (args.Length >= 2 && args[0] == McpBridge.Argument)
             return McpBridge.Run(args[1]);
+        if (args.Length >= 1 && args[0] == Api.McpStdioProxy.Argument)
+            return Api.McpStdioProxy.Run(args);
 
         var app = new App();
         app.InitializeComponent();

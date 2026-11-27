@@ -26,6 +26,12 @@ internal static class PromptBuilder
           links, menu entries) zoom in on that area first and take the coordinates from there.
         - Positions from read_window (@(x,y)) are exact: when the item you want has one, click there instead of estimating.
         - If a click result says DeskBot moved your click, your estimate was slightly off: aim more carefully next time.
+        - Zoom images and pointer close-ups have a grid whose labels are full-screenshot coordinates. Read the target's
+          coordinates directly from those labels; never convert zoomed-image pixels yourself.
+        - Games and apps that draw their own content (no read_window, no UI elements): estimates from a full screenshot are
+          rough. First zoom in on the target and take its centre from the grid labels, then hover or click. After hovering
+          or clicking you get a close-up: if the dot of the magenta crosshair is not on the centre of the target (for
+          example above it), move by exactly that difference before doing anything else. Repeat until it is on target.
         - Prefer reliable keyboard shortcuts. The Windows key is "super" (e.g. "super" opens Start, "super+r" opens Run).
         - If something does not work after two or three attempts, stop and explain what blocked you.
         - The user may use the computer at the same time. After a click the mouse pointer may jump back to where the

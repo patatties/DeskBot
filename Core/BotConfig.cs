@@ -78,6 +78,12 @@ public sealed class BotConfig
     public int ActionDelayMs { get; set; } = 500;
     /// <summary>Move a click that lands just beside a button, link, checkbox or field onto that element.</summary>
     public bool SnapClicks { get; set; } = true;
+    /// <summary>After hovering and after clicks in games/canvases, send the model a close-up of its pointer with a coordinate grid.</summary>
+    public bool PointerCloseups { get; set; } = true;
+
+    /// <summary>Local API and MCP server (127.0.0.1 only, token required). Off by default.</summary>
+    public bool ApiEnabled { get; set; } = false;
+    public int ApiPort { get; set; } = 8765;
 
     /// <summary>Process names (without .exe) the agent may never send input to.</summary>
     public List<string> BlockedProcesses { get; set; } =
@@ -191,6 +197,7 @@ public sealed class BotConfig
         OllamaModel ??= "";
         FallbackProvider = (FallbackProvider ?? "").Trim();
         FallbackModel = (FallbackModel ?? "").Trim();
+        if (ApiPort is < 1024 or > 65535) ApiPort = 8765;
         UpdateRepo = string.IsNullOrWhiteSpace(UpdateRepo) ? DefaultUpdateRepo : UpdateRepo.Trim().Trim('/');
         OpenWebUiModel ??= "";
         OllamaUrl = CleanUrl(OllamaUrl, DefaultOllamaUrl);

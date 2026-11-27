@@ -414,6 +414,8 @@
                             <StackPanel>
                                 <CheckBox x:Name="SnapClicksCheck" Content="Correct near-misses: move a click that lands just beside a button, link or checkbox onto it" Margin="0,2"
                                           ToolTip="Uses Windows UI Automation. Only when exactly one clickable element is within a few pixels; the agent is told when a click was moved." />
+                                <CheckBox x:Name="CloseupsCheck" Content="Show the agent a close-up of its pointer after hovering, and after clicks in games (more precise aiming)" Margin="0,2"
+                                          ToolTip="A small sharp image around the pointer with a coordinate grid. Costs a little per step; helps a lot in games and drawing apps." />
                                 <CheckBox x:Name="AllScreensCheck" Content="Let the agent use all my screens (otherwise only the main screen)" Margin="0,2" />
                                 <CheckBox x:Name="AvatarCheck" Content="Show the DeskBot avatar with a speech bubble (bottom-right) while it works" Margin="0,2" />
                                 <CheckBox x:Name="LearningCheck" Content="Let the agent save what it learns (memory and skills)" Margin="0,2" />
@@ -422,6 +424,26 @@
                                 <CheckBox x:Name="CloseToTrayCheck" Content="Closing the window keeps DeskBot running in the system tray" Margin="0,2" />
                                 <CheckBox x:Name="StartMinimizedCheck" Content="Start minimized to the tray" Margin="0,2" />
                                 <CheckBox x:Name="AutostartCheck" Content="Start DeskBot when I sign in to Windows" Margin="0,2" />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="API and MCP server (local)">
+                            <StackPanel>
+                                <CheckBox x:Name="ApiEnabledCheck" Content="Let other programs on this computer control DeskBot (REST API and MCP server)" Margin="0,2" />
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock Text="Port" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox x:Name="ApiPortBox" Width="80" />
+                                </StackPanel>
+                                <TextBlock x:Name="ApiStatusText" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold" />
+                                <TextBlock Text="Token (keep it secret: whoever has it can give DeskBot tasks)" Margin="0,8,0,2" />
+                                <TextBox x:Name="ApiTokenBox" IsReadOnly="True" FontFamily="Consolas" Width="460" HorizontalAlignment="Left" />
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button Content="Copy setup" Click="ApiCopy_Click" ToolTip="Copies the connection details below" />
+                                    <Button Content="New token" Click="ApiNewToken_Click" />
+                                </StackPanel>
+                                <TextBox x:Name="ApiHowToText" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11.5"
+                                         BorderThickness="0" Background="Transparent" Margin="0,6,0,0" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Only programs on this computer can connect (127.0.0.1), always with the token; web pages in a browser are refused. Tasks started this way follow the same safety mode, blocked programs and approval pop-ups (on this screen). MCP tools: deskbot_run_task, deskbot_status, deskbot_activity, deskbot_wait, deskbot_continue, deskbot_pause, deskbot_resume, deskbot_stop, deskbot_chat. No admin rights needed." />
                             </StackPanel>
                         </GroupBox>
                         <GroupBox Header="Updates">

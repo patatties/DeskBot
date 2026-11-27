@@ -337,14 +337,34 @@ internal sealed class ToolDispatcher
             var (bx, by) = UserActivityMonitor.Instance.LastUserCursor ?? userPointer;
             InputController.RestoreTo(bx, by);
         }
+
+        // After hovering, or a click where no UI element is known (games, canvases): a sharp close-up of the pointer
+        // with a coordinate grid, taken after the screen updated, so the model sees whether it is on the target.
+        if (png is null && _config.PointerCloseups && Executor.NeedsPointerCloseup && changesScreen &&
+            Executor.LastShot is { } closeShot && Executor.AgentPoint is { } pointer)
+        {
+            try
+            {
+                png = await Task.Run(() => ScreenCapture.PointerCloseup(closeShot, pointer), ct);
+                text = (text ?? "OK") + " A close-up of your pointer is attached: the magenta crosshair's dot is exactly where " +
+                       "your pointer is; the grid labels are full-screenshot coordinates. If the dot is not on the centre of your " +
+                       "target, read the target's coordinates from the labels and move or click there.";
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.Write($"Close-up failed: {ex.Message}");
+            }
+        }
+
         if (png is not null)
         {
             _log.SaveScreenshot(png);
             _host.ShowScreenshot(png);
-            if (DescribeScreenshots && text is null && Executor.LastShot is { } shot)
+            if ((DescribeScreenshots || call.Name == "zoom") && text is null && Executor.LastShot is { } shot)
             {
                 text = call.Name == "zoom"
-                    ? $"Zoomed view. Coordinates still refer to the full {shot.Width}x{shot.Height} screenshot."
+                    ? $"Zoomed view with a grid. The grid labels are full-screenshot coordinates ({shot.Width}x{shot.Height}): " +
+                      "read the coordinates of what you want directly from the labels and use them for your next action."
                     : $"Screenshot, {shot.Width}x{shot.Height} pixels. Coordinates are pixels in this image, origin top left.";
             }
         }

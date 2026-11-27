@@ -122,12 +122,15 @@ internal sealed class ComputerExecutor
             case "triple_click":
             {
                 string? snapNote = null;
+                NeedsPointerCloseup = false;
                 if (i.TryGetValue("coordinate", out var c) && c.ValueKind == JsonValueKind.Array)
                 {
                     var (x, y) = Map(c);
                     // A click just beside a button / link / checkbox is moved onto it (not for triple-click text selection).
                     if (_config.SnapClicks && call.Name != "triple_click" && LastShot is { } shot)
                         (x, y, snapNote) = ClickSnapper.Snap(x, y, shot);
+                    // No UI element known at the point (a game, a canvas): show the model a close-up of where it clicked.
+                    NeedsPointerCloseup = snapNote is null && !ClickSnapper.HasClickableAt(x, y);
                     MovePointer(x, y);
                 }
                 var button = call.Name switch
@@ -155,6 +158,7 @@ internal sealed class ComputerExecutor
             {
                 var (x, y) = Map(i["coordinate"]);
                 MovePointer(x, y);
+                NeedsPointerCloseup = true; // hovering: the exact spot matters (tooltips, mouse-overs)
                 return (PointerNote(), null);
             }
 
@@ -239,6 +243,12 @@ internal sealed class ComputerExecutor
         else InputController.GlideTo(x, y, TimeSpan.FromMilliseconds(200));
         AgentPoint = new System.Drawing.Point(x, y);
     }
+
+    /// <summary>
+    /// Set by the last mouse action when the model should see a close-up of its pointer: after hovering, and after
+    /// clicks where no UI element is known (games, canvases), since there only the image tells whether it hit.
+    /// </summary>
+    public bool NeedsPointerCloseup { get; private set; }
 
     /// <summary>Moves (never clicks) the mouse to a real screen point, e.g. to where typed text will appear.</summary>
     public void PointAt(int x, int y) => MovePointer(x, y);

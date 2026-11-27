@@ -106,20 +106,100 @@ internal static class ScreenCapture
     }
 
     /// <summary>
-    /// A close-up of a region given in coordinates of <paramref name="reference"/>.
-    /// Coordinates the model uses afterwards stay in the full-screenshot space.
+    /// A close-up of a region given in coordinates of <paramref name="reference"/>, with a labelled grid whose labels
+    /// are FULL-screenshot coordinates: the model reads the exact coordinates off the image instead of converting.
     /// </summary>
     public static byte[] Zoom(Shot reference, double x0, double y0, double x1, double y1, int maxLongEdge, Point? agentPoint = null)
     {
         var (ax, ay) = reference.ToScreen(Math.Min(x0, x1), Math.Min(y0, y1));
         var (bx, by) = reference.ToScreen(Math.Max(x0, x1), Math.Max(y0, y1));
         var rect = Rectangle.FromLTRB(ax, ay, Math.Max(bx, ax + 8), Math.Max(by, ay + 8));
+        return GridImage(reference, rect, Math.Min(maxLongEdge, 1400), agentPoint);
+    }
+
+    /// <summary>
+    /// A sharp close-up around the agent's pointer (about <paramref name="radiusShotPx"/> screenshot pixels each way),
+    /// with the crosshair and a labelled grid in full-screenshot coordinates. Sent after pointer moves and clicks where
+    /// no UI element could help, so the model sees exactly where it is relative to the target (games, canvases).
+    /// </summary>
+    public static byte[] PointerCloseup(Shot reference, Point agentPoint, int radiusShotPx = 70)
+    {
+        var r = (int)Math.Round(radiusShotPx / Math.Max(0.05, reference.Scale));
+        var rect = Rectangle.Intersect(
+            Rectangle.FromLTRB(agentPoint.X - r, agentPoint.Y - r, agentPoint.X + r, agentPoint.Y + r), reference.ScreenBounds);
+        if (rect.Width < 8 || rect.Height < 8) rect = reference.ScreenBounds;
+        return GridImage(reference, rect, 560, agentPoint);
+    }
+
+    /// <summary>Grabs a real-pixel rectangle, scales it to fit, draws the pointer marker and the coordinate grid.</summary>
+    private static byte[] GridImage(Shot reference, Rectangle rect, int maxLongEdge, Point? agentPoint)
+    {
         using var region = Grab(rect);
         var scale = FitScale(rect.Width, rect.Height, maxLongEdge, allowUpscale: true);
-        if (agentPoint is { } ap) DrawAgentMarker(region, rect, ap, 1 / scale);
-        if (Math.Abs(scale - 1) < 0.001) return ToPng(region);
-        using var resized = Resize(region, (int)Math.Round(rect.Width * scale), (int)Math.Round(rect.Height * scale));
-        return ToPng(resized);
+        var (w, h) = ((int)Math.Round(rect.Width * scale), (int)Math.Round(rect.Height * scale));
+        using var output = Math.Abs(scale - 1) < 0.001 ? new Bitmap(region) : Resize(region, w, h);
+        DrawGrid(output, reference, rect, (double)output.Width / rect.Width);
+        if (agentPoint is { } ap) DrawAgentMarker(output, OutputSpace(rect, ap, (double)output.Width / rect.Width), 1);
+        return ToPng(output);
+    }
+
+    /// <summary>Maps a real screen point into an output image of <paramref name="rect"/> scaled by <paramref name="k"/>.</summary>
+    private static (Rectangle Bounds, Point Point) OutputSpace(Rectangle rect, Point real, double k) =>
+        (new Rectangle(0, 0, (int)Math.Ceiling(rect.Width * k), (int)Math.Ceiling(rect.Height * k)),
+         new Point((int)Math.Round((real.X - rect.Left) * k), (int)Math.Round((real.Y - rect.Top) * k)));
+
+    private static void DrawAgentMarker(Bitmap bmp, (Rectangle Bounds, Point Point) at, double size) =>
+        DrawAgentMarker(bmp, at.Bounds, at.Point, size);
+
+    /// <summary>
+    /// Thin grid lines with labels (full-screenshot coordinates) along the top and left edges. The step is a round
+    /// number chosen so that there are about 6 to 12 labels across.
+    /// </summary>
+    private static void DrawGrid(Bitmap bmp, Shot reference, Rectangle rect, double k)
+    {
+        try
+        {
+            // Full-screenshot coordinates covered by this image.
+            double sx0 = (rect.Left - reference.ScreenBounds.Left) * reference.Scale, sx1 = (rect.Right - reference.ScreenBounds.Left) * reference.Scale;
+            double sy0 = (rect.Top - reference.ScreenBounds.Top) * reference.Scale, sy1 = (rect.Bottom - reference.ScreenBounds.Top) * reference.Scale;
+            var span = Math.Max(sx1 - sx0, sy1 - sy0);
+            var step = new[] { 2, 5, 10, 20, 25, 50, 100, 200, 250, 500 }.FirstOrDefault(s => span / s <= 12, 1000);
+
+            using var g = Graphics.FromImage(bmp);
+            g.SmoothingMode = SmoothingMode.None;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using var line = new Pen(Color.FromArgb(110, 0, 200, 255), 1);
+            using var font = new Font("Segoe UI", 9f, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var textBrush = new SolidBrush(Color.White);
+            using var back = new SolidBrush(Color.FromArgb(190, 0, 60, 90));
+
+            float ToOutX(double s) => (float)(((reference.ScreenBounds.Left + s / reference.Scale) - rect.Left) * k);
+            float ToOutY(double s) => (float)(((reference.ScreenBounds.Top + s / reference.Scale) - rect.Top) * k);
+
+            for (var v = Math.Ceiling(sx0 / step) * step; v <= sx1; v += step)
+            {
+                var x = ToOutX(v);
+                g.DrawLine(line, x, 0, x, bmp.Height);
+                var label = ((int)v).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var size = g.MeasureString(label, font);
+                g.FillRectangle(back, x + 1, 0, size.Width, size.Height);
+                g.DrawString(label, font, textBrush, x + 1, 0);
+            }
+            for (var v = Math.Ceiling(sy0 / step) * step; v <= sy1; v += step)
+            {
+                var y = ToOutY(v);
+                g.DrawLine(line, 0, y, bmp.Width, y);
+                if (y < 14) continue; // the top row holds the x labels
+                var label = ((int)v).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var size = g.MeasureString(label, font);
+                g.FillRectangle(back, 0, y + 1, size.Width, size.Height);
+                g.DrawString(label, font, textBrush, 0, y + 1);
+            }
+        }
+        catch
+        {
+            // A missing grid must never fail a zoom.
+        }
     }
 
     private static double FitScale(int width, int height, int maxLongEdge, bool allowUpscale = false)

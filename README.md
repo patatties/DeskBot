@@ -121,6 +121,30 @@ with **▶ Resume now** and **Don't resume**. Without a click it resumes by itse
 the task plus a list of what was already done, takes a fresh look at the screen and goes on from there. If the update
 fails, the task continues right away in the current version.
 
+With a password on your API keys, the update button hands the unlocked key to the new version, so you don't type the
+password again. The key is passed in `.bot\runtime\unlock-handoff.bin`, encrypted with Windows DPAPI for your account
+plus a one-time random token that only exists on the new process's command line; the new version deletes the file at
+once, and it is useless after 2 minutes. (An update found at start, before you typed the password, simply asks once.)
+
+## API and MCP server
+
+Settings → **API and MCP server (local)** lets other programs on this computer control DeskBot. Off by default; no admin
+rights needed.
+
+- **REST** at `http://127.0.0.1:8765/api`: `GET /api/status`, `GET /api/activity?lines=50`, `POST /api/tasks`
+  `{"task": "...", "wait_seconds": 120}`, `POST /api/continue` `{"direction": "..."}`, `POST /api/pause`, `/api/resume`,
+  `/api/stop`, `POST /api/chat` `{"message": "...", "reset": false}`.
+- **MCP** (Streamable HTTP) at `http://127.0.0.1:8765/mcp`, tools `deskbot_run_task`, `deskbot_status`,
+  `deskbot_activity`, `deskbot_wait`, `deskbot_continue`, `deskbot_pause`, `deskbot_resume`, `deskbot_stop`,
+  `deskbot_chat`. Claude Code: `claude mcp add --transport http deskbot http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"`.
+- **MCP over stdio** for clients like Claude Desktop: command `DeskBot.exe` with arguments
+  `--mcp-stdio --port 8765 --token <token>` (forwards to the running DeskBot).
+- **Security:** only programs on this computer can connect (127.0.0.1), every request needs the token
+  (`Authorization: Bearer …`, stored encrypted in `secrets.dat`, "New token" makes a new one), and requests from web pages
+  (with an `Origin` header) are refused, so a website can't drive DeskBot. Tasks started this way follow the same safety
+  mode, blocked programs and approval pop-ups, which appear on this screen. Only one task runs at a time.
+  The Settings tab shows ready-to-copy connection details.
+
 ### Web browser
 
 - **Always browse in a private / incognito window** (Settings → Web browser): the agent opens pages with its
@@ -184,6 +208,17 @@ click lands just beside a button, link, checkbox, field or list item, DeskBot mo
 (found through Windows UI Automation). It only does this when the point itself is not on anything clickable and exactly
 one clickable element in the same window is within about 10 screenshot pixels; the agent is told when a click was
 moved. Raising the screenshot size (Settings → Agent) also helps, at a higher cost per step.
+
+**Games and canvases** have no UI elements, so near-miss correction can't help there and the model's estimate from a
+scaled-down screenshot is all there is. Two things make that precise:
+
+- **Zoom with a coordinate grid.** Zoom images carry a grid whose labels are full-screenshot coordinates, so the model
+  reads the exact coordinates of a target instead of converting zoomed pixels itself (which vision models do badly).
+- **Pointer close-ups** (Settings → Behaviour, on by default). After hovering, and after a click where no UI element is
+  known, the model gets a sharp close-up of its pointer with the magenta crosshair and the same grid, taken after the
+  screen has updated. It sees at once that it is, say, 10 pixels above an item and moves by exactly that difference.
+
+Stronger vision models (Claude, GPT, Gemini) aim far better than small or "flash" models; for games that matters most.
 
 ### Administrator windows
 

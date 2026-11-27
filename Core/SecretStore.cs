@@ -22,6 +22,8 @@ public sealed class SecretStore
     public const string OpenWebUiKey = "openwebui_api_key";
     /// <summary>Read-only GitHub token, only needed for updates while the repository is private.</summary>
     public const string GitHubToken = "github_token";
+    /// <summary>Token for the local API and MCP server.</summary>
+    public const string ApiToken = "api_token";
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("DeskBot.secrets.v1");
 
     // Password file layout: "DBSEC1" | iterations (int32 LE) | salt (16) | nonce (12) | tag (16) | ciphertext.
@@ -78,17 +80,32 @@ public sealed class SecretStore
     public bool TryUnlock(string password)
     {
         if (!IsLocked || _passwordFile is null) return true;
+        if (!ReadHeader(out var iterations, out var salt)) return false;
+        return TryUnlockWithKey(Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, KeySize));
+    }
+
+    private bool ReadHeader(out int iterations, out byte[] salt)
+    {
+        iterations = 0;
+        salt = [];
+        var file = _passwordFile.AsSpan();
+        if (file.Length < Magic.Length + 4 + SaltSize + NonceSize + TagSize) return false;
+        iterations = BinaryPrimitives.ReadInt32LittleEndian(file[Magic.Length..]);
+        if (iterations is < 100_000 or > 10_000_000) return false; // damaged or tampered file
+        salt = file.Slice(Magic.Length + 4, SaltSize).ToArray();
+        return true;
+    }
+
+    /// <summary>Decrypts the locked file with an already derived key. Takes ownership of the key (zeroed on failure).</summary>
+    private bool TryUnlockWithKey(byte[] key)
+    {
+        if (!IsLocked || _passwordFile is null) return true;
+        if (key.Length != KeySize || !ReadHeader(out var iterations, out var salt)) return false;
         var file = _passwordFile.AsSpan();
         var header = Magic.Length;
-        if (file.Length < header + 4 + SaltSize + NonceSize + TagSize) return false;
-        var iterations = BinaryPrimitives.ReadInt32LittleEndian(file[header..]);
-        if (iterations is < 100_000 or > 10_000_000) return false; // damaged or tampered file
-        var salt = file.Slice(header + 4, SaltSize).ToArray();
         var nonce = file.Slice(header + 4 + SaltSize, NonceSize);
         var tag = file.Slice(header + 4 + SaltSize + NonceSize, TagSize);
         var cipher = file[(header + 4 + SaltSize + NonceSize + TagSize)..];
-
-        var key = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, KeySize);
         var plain = new byte[cipher.Length];
         try
         {
@@ -136,6 +153,66 @@ public sealed class SecretStore
             _key = Rfc2898DeriveBytes.Pbkdf2(password, _salt, _iterations, HashAlgorithmName.SHA256, KeySize);
         }
         Save();
+    }
+
+    private const string HandoffFile = "unlock-handoff.bin";
+    private static readonly TimeSpan HandoffLifetime = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// For a restart after an update: hands the unlocked key to the new DeskBot, so the password isn't asked again.
+    /// The key goes into .bot\runtime\unlock-handoff.bin, encrypted with Windows DPAPI for this account plus a random
+    /// one-time token that is passed only on the new process's command line. The new process deletes the file at
+    /// once; it is also useless after 2 minutes. Returns the token, or null when there is nothing to hand over.
+    /// </summary>
+    public string? CreateUpdateHandoff(BotHome home)
+    {
+        if (!IsPasswordProtected || _key is null) return null;
+        var token = RandomNumberGenerator.GetBytes(32);
+        var payload = new byte[8 + KeySize];
+        BinaryPrimitives.WriteInt64LittleEndian(payload, DateTime.UtcNow.Add(HandoffLifetime).Ticks);
+        _key.CopyTo(payload, 8);
+        try
+        {
+            var dir = Path.Combine(home.Root, "runtime");
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, HandoffFile), ProtectedData.Protect(payload, token, DataProtectionScope.CurrentUser));
+            return Convert.ToHexString(token);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(payload);
+        }
+    }
+
+    /// <summary>Unlocks with a key handed over by the previous DeskBot (see <see cref="CreateUpdateHandoff"/>).</summary>
+    public bool TryUnlockFromHandoff(BotHome home, string tokenHex)
+    {
+        var path = Path.Combine(home.Root, "runtime", HandoffFile);
+        if (!File.Exists(path)) return false;
+        byte[]? payload = null;
+        try
+        {
+            var protectedBytes = File.ReadAllBytes(path);
+            File.Delete(path); // one-time
+            payload = ProtectedData.Unprotect(protectedBytes, Convert.FromHexString(tokenHex), DataProtectionScope.CurrentUser);
+            if (payload.Length != 8 + KeySize) return false;
+            if (DateTime.UtcNow.Ticks > BinaryPrimitives.ReadInt64LittleEndian(payload)) return false; // too old
+            return TryUnlockWithKey(payload[8..]);
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException or IOException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (payload is not null) CryptographicOperations.ZeroMemory(payload);
+        }
+    }
+
+    /// <summary>Removes a handoff file that was not used (e.g. the update failed).</summary>
+    public static void DiscardUpdateHandoff(BotHome home)
+    {
+        try { File.Delete(Path.Combine(home.Root, "runtime", HandoffFile)); } catch (IOException) { }
     }
 
     /// <summary>

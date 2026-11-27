@@ -22,6 +22,8 @@ public sealed record UpdateInfo(Version Version, string Tag, string AssetName, s
 internal static class Updater
 {
     public const string UpdatedArgument = "--updated";
+    /// <summary>Followed by the one-time token for the unlocked key (see SecretStore.CreateUpdateHandoff).</summary>
+    public const string UnlockTokenArgument = "--unlock-token";
     private const string ChecksumsName = "SHA256SUMS.txt";
 
     private static readonly HttpClient Http = CreateClient();

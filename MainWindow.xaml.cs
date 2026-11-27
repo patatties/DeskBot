@@ -12,7 +12,7 @@ using DeskBot.Ui;
 
 namespace DeskBot;
 
-public partial class MainWindow : Window, IAgentHost
+public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
 {
     private const int StopHotkeyId = 0xB07;
     private const int MaxLogLines = 2000;
@@ -132,6 +132,156 @@ public partial class MainWindow : Window, IAgentHost
         _updateTimer.Tick += async (_, _) => await LookForUpdateAsync(quiet: true);
         _updateTimer.Start();
         Dispatcher.BeginInvoke(async () => await LookForUpdateAsync(quiet: true), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
+        _apiChat = new ChatAssistant(home, config, _secrets, _usage);
+        Loaded += async (_, _) => await RestartApiAsync();
+        if (config.StartMinimized) Dispatcher.BeginInvoke(async () => await RestartApiAsync());
+    }
+
+    // ------------------------------------------------------------------ Local API and MCP server
+
+    private Api.ApiServer? _api;
+    private readonly ChatAssistant _apiChat;
+    private readonly Queue<string> _activity = new();
+    private int _currentStep;
+
+    /// <summary>Starts, restarts or stops the local server according to the settings.</summary>
+    private async Task RestartApiAsync()
+    {
+        if (_api is not null)
+        {
+            await _api.DisposeAsync();
+            _api = null;
+        }
+        if (!_config.ApiEnabled)
+        {
+            ApiStatusText.Text = "Off.";
+            return;
+        }
+        try
+        {
+            var token = _secrets.Get(SecretStore.ApiToken) ?? NewApiToken();
+            var server = new Api.ApiServer(this, _config.ApiPort, token);
+            server.Log += line => Dispatcher.BeginInvoke(() => AddLog($"{DateTime.Now:HH:mm:ss}  {line}"));
+            server.Start();
+            _api = server;
+            ApiStatusText.Text = $"On: {server.BaseUrl}/api (REST) and {server.BaseUrl}/mcp (MCP). Only this computer can connect.";
+        }
+        catch (Exception ex)
+        {
+            ApiStatusText.Text = $"Could not start: {ex.Message}";
+        }
+        ShowApiToken();
+    }
+
+    private string NewApiToken()
+    {
+        var token = "dbk_" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+        _secrets.Set(SecretStore.ApiToken, token);
+        return token;
+    }
+
+    private void ShowApiToken()
+    {
+        var token = _secrets.Get(SecretStore.ApiToken);
+        ApiTokenBox.Text = token ?? "(created when you turn the server on)";
+        var port = _config.ApiPort;
+        var exe = Environment.ProcessPath ?? "DeskBot.exe";
+        ApiHowToText.Text = token is null ? "" :
+            $"MCP over HTTP: URL http://127.0.0.1:{port}/mcp with header  Authorization: Bearer {token}\n" +
+            $"Claude Code:  claude mcp add --transport http deskbot http://127.0.0.1:{port}/mcp --header \"Authorization: Bearer {token}\"\n" +
+            $"Stdio clients (e.g. Claude Desktop): command \"{exe}\" with args  --mcp-stdio --port {port} --token {token}\n" +
+            $"REST:  curl -H \"Authorization: Bearer {token}\" http://127.0.0.1:{port}/api/status";
+    }
+
+    private async void ApiNewToken_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show("Make a new token? Programs that use the old one can no longer connect until you give them the new one.",
+                "DeskBot", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        NewApiToken();
+        await RestartApiAsync();
+    }
+
+    private void ApiCopy_Click(object sender, RoutedEventArgs e)
+    {
+        try { Clipboard.SetText(ApiHowToText.Text.Length > 0 ? ApiHowToText.Text : ApiTokenBox.Text); SettingsResult.Text = "Copied."; }
+        catch { SettingsResult.Text = "Could not use the clipboard; select the text and copy it yourself."; }
+    }
+
+    // IDeskBotControl: every call runs on the UI thread, like a click in the window.
+
+    Api.DeskBotStatus Api.IDeskBotControl.GetStatus() => Dispatcher.Invoke(() => new Api.DeskBotStatus(
+        Updater.CurrentVersion.ToString(),
+        _runCts is not null,
+        _runCts is not null && _pause.IsPaused,
+        _currentTask,
+        _currentStep,
+        _runCts is null && ResultBox.Text.Length > 0 ? ResultBox.Text : null,
+        _runCts is null && _runner is not null ? _runner.LastRunSucceeded : null,
+        Providers.Label(_config.Provider),
+        Providers.ModelOf(_config),
+        _usage.SpentToday(),
+        _usage.SpentThisMonth()));
+
+    Task<string?> Api.IDeskBotControl.StartTaskAsync(string task) => Dispatcher.InvokeAsync(() =>
+    {
+        if (WhyCantStart() is { } why) return why;
+        _currentStep = 0;
+        _ = StartTaskAsync(task);
+        return (string?)null;
+    }).Task;
+
+    Task<string?> Api.IDeskBotControl.ContinueAsync(string direction) => Dispatcher.InvokeAsync(() =>
+    {
+        if (_runner is null || !_runner.CanContinue) return "There is no earlier task to continue. Start a task first.";
+        if (WhyCantStart() is { } why) return why;
+        AddLog($"{DateTime.Now:HH:mm:ss}  ——— Continue with a direction from the API: {direction}");
+        var runner = _runner;
+        _ = RunAgentAsync(direction, ct => runner.ContinueAsync(direction, ct));
+        return (string?)null;
+    }).Task;
+
+    Task<string?> Api.IDeskBotControl.PauseAsync() => Dispatcher.InvokeAsync(() =>
+    {
+        if (_runCts is null) return "No task is running.";
+        if (_pause.IsPaused) return (string?)null;
+        _quietPause = true; // don't pull the window to the front for a remote pause
+        _pause.Pause();
+        return null;
+    }).Task;
+
+    Task<string?> Api.IDeskBotControl.ResumeAsync() => Dispatcher.InvokeAsync(() =>
+    {
+        if (_runCts is null) return "No task is running.";
+        _quietPause = true;
+        _pause.Resume();
+        return (string?)null;
+    }).Task;
+
+    Task<string?> Api.IDeskBotControl.StopAsync() => Dispatcher.InvokeAsync(() =>
+    {
+        if (_runCts is null) return "No task is running.";
+        StopRun();
+        return (string?)null;
+    }).Task;
+
+    IReadOnlyList<string> Api.IDeskBotControl.Activity(int lines)
+    {
+        lock (_activity) return _activity.TakeLast(lines).ToList();
+    }
+
+    async Task<string> Api.IDeskBotControl.ChatAsync(string message, bool reset, CancellationToken ct)
+    {
+        if (await Dispatcher.InvokeAsync(SetupProblem) is { } problem) return problem;
+        if (reset) _apiChat.Reset();
+        return await _apiChat.SendAsync(message, ct);
+    }
+
+    async Task<Api.DeskBotStatus> Api.IDeskBotControl.WaitUntilIdleAsync(TimeSpan max, CancellationToken ct)
+    {
+        var until = DateTime.UtcNow + max;
+        while (DateTime.UtcNow < until && await Dispatcher.InvokeAsync(() => _runCts is not null)) await Task.Delay(500, ct);
+        return ((Api.IDeskBotControl)this).GetStatus();
     }
 
     // ------------------------------------------------------------------ Chat tab
@@ -292,11 +442,15 @@ public partial class MainWindow : Window, IAgentHost
                 using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
                 var progress = new Progress<string>(s => StatusText.Text = s);
                 var token = _secrets.Get(SecretStore.GitHubToken);
-                await Task.Run(() => Updater.InstallAsync(update, token, progress, [], cts.Token));
+                // Password-protected keys: hand the unlocked key to the new version, so the password isn't asked again.
+                var handoff = _secrets.CreateUpdateHandoff(_home);
+                string[] restartArgs = handoff is null ? [] : [Updater.UnlockTokenArgument, handoff];
+                await Task.Run(() => Updater.InstallAsync(update, token, progress, restartArgs, cts.Token));
             }
             catch
             {
                 // Not updated: continue the task here instead of after a restart.
+                SecretStore.DiscardUpdateHandoff(_home);
                 _home.DiscardResume();
                 if (resume is not null) ResumeAfterUpdate(resume, failed: true);
                 throw;
@@ -386,15 +540,25 @@ public partial class MainWindow : Window, IAgentHost
         var task = TaskBox.Text.Trim();
         if (task.Length == 0) { TaskBox.Focus(); return; }
         if (!CanStart()) return;
+        await StartTaskAsync(task);
+    }
 
+    /// <summary>Starts a new task (from the Start button or the API). The caller has checked that it can start.</summary>
+    private Task StartTaskAsync(string task)
+    {
         _home.SaveLastTask(task);
+        TaskBox.Text = task;
         LogList.Items.Clear();
         var runner = new AgentRunner(_home, _config, _secrets, this, _usage, _pause, _guidance);
         runner.Log += line => Dispatcher.BeginInvoke(() => AddLog(line));
         runner.CostChanged += (cost, known) => Dispatcher.BeginInvoke(() => ShowCosts(cost, known));
         _runner = runner;
-        await RunAgentAsync(task, ct => runner.RunAsync(task, ct));
+        _currentTask = task;
+        return RunAgentAsync(task, ct => runner.RunAsync(task, ct));
     }
+
+    /// <summary>The task that runs now or ran last (for the API status).</summary>
+    private string? _currentTask;
 
     /// <summary>Continues the last task with the direction typed in the box on the right.</summary>
     private async void Continue_Click(object sender, RoutedEventArgs e)
@@ -425,6 +589,17 @@ public partial class MainWindow : Window, IAgentHost
             return false;
         }
         return true;
+    }
+
+    /// <summary>Why a task can't start now (for the API, which can't show message boxes), or null.</summary>
+    private string? WhyCantStart()
+    {
+        if (_runCts is not null) return "A task is already running. Wait for it, or stop it first.";
+        if (_updating) return "DeskBot is updating.";
+        if (SetupProblem() is { } problem) return problem;
+        if (Providers.IsPayPerUse(_config.Provider) && _usage.LimitReached(_config, 0) is { } limit)
+            return $"Can't start: {limit}.";
+        return null;
     }
 
     /// <summary>Runs (or continues) a task: overlay, avatar, minimize, result and clean-up.</summary>
@@ -640,6 +815,11 @@ public partial class MainWindow : Window, IAgentHost
 
     private void AddLog(string line)
     {
+        lock (_activity)
+        {
+            _activity.Enqueue(line);
+            while (_activity.Count > 500) _activity.Dequeue();
+        }
         LogList.Items.Add(line);
         while (LogList.Items.Count > MaxLogLines) LogList.Items.RemoveAt(0);
         LogList.ScrollIntoView(line);
@@ -713,6 +893,7 @@ public partial class MainWindow : Window, IAgentHost
 
     public void SetStep(int step) => Dispatcher.BeginInvoke(() =>
     {
+        _currentStep = step;
         if (_config.ShowAvatar && _runCts is not null) _avatar.SetStep(step);
     });
 
@@ -1321,6 +1502,9 @@ public partial class MainWindow : Window, IAgentHost
         AvatarCheck.IsChecked = _config.ShowAvatar;
         AllScreensCheck.IsChecked = _config.UseAllScreens;
         SnapClicksCheck.IsChecked = _config.SnapClicks;
+        CloseupsCheck.IsChecked = _config.PointerCloseups;
+        ApiEnabledCheck.IsChecked = _config.ApiEnabled;
+        ApiPortBox.Text = _config.ApiPort.ToString();
         AllScreensCheck.ToolTip = $"Screens found: {ScreenCapture.DescribeScreens()}";
         PrivateBrowserCheck.IsChecked = _config.BrowserPrivateMode;
         CookieCheck.IsChecked = _config.HandleCookieBanners;
@@ -1488,6 +1672,11 @@ public partial class MainWindow : Window, IAgentHost
             SettingsResult.Text = "Please enter whole numbers in the Agent fields.";
             return;
         }
+        if (!int.TryParse(ApiPortBox.Text, out var apiPort) || apiPort is < 1024 or > 65535)
+        {
+            SettingsResult.Text = "Please enter a port between 1024 and 65535 for the API.";
+            return;
+        }
         if (!TryParseMoney(TaskBudgetBox.Text, out var taskBudget) ||
             !TryParseMoney(DailyBudgetBox.Text, out var dailyBudget) ||
             !TryParseMoney(MonthlyBudgetBox.Text, out var monthlyBudget))
@@ -1529,6 +1718,7 @@ public partial class MainWindow : Window, IAgentHost
         _config.ShowAvatar = AvatarCheck.IsChecked == true;
         _config.UseAllScreens = AllScreensCheck.IsChecked == true;
         _config.SnapClicks = SnapClicksCheck.IsChecked == true;
+        _config.PointerCloseups = CloseupsCheck.IsChecked == true;
         _config.BrowserPrivateMode = PrivateBrowserCheck.IsChecked == true;
         _config.HandleCookieBanners = CookieCheck.IsChecked == true;
         _config.CookieChoice = (CookieChoiceBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "reject";
@@ -1539,9 +1729,13 @@ public partial class MainWindow : Window, IAgentHost
         _config.AutoUpdate = AutoUpdateCheck.IsChecked == true;
         _config.UpdateRepo = UpdateRepoBox.Text;
         if (GitHubTokenBox.Password.Trim().Length > 0) _secrets.Set(SecretStore.GitHubToken, GitHubTokenBox.Password);
+        var apiChanged = _config.ApiEnabled != (ApiEnabledCheck.IsChecked == true) || _config.ApiPort != apiPort;
+        _config.ApiEnabled = ApiEnabledCheck.IsChecked == true;
+        _config.ApiPort = apiPort;
         var privacyTurnedOn = PrivacyCheck.IsChecked == true && !_config.PrivacyMode;
         _config.PrivacyMode = PrivacyCheck.IsChecked == true;
         _config.Save(_home);
+        if (apiChanged) _ = RestartApiAsync();
 
         if (privacyTurnedOn)
         {
@@ -1674,6 +1868,7 @@ public partial class MainWindow : Window, IAgentHost
     private void Shutdown()
     {
         _exiting = true;
+        if (_api is not null) { _ = _api.DisposeAsync(); _api = null; } // free the port for the next DeskBot (e.g. after an update)
         if (_hotkeyRegistered) Native.UnregisterHotKey(_hwnd, StopHotkeyId);
         _overlay.Close();
         _pointer.Close();

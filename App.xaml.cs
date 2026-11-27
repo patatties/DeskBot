@@ -65,6 +65,12 @@ public partial class App : Application
         // Right after an update, don't check again (so a bad release can never cause a restart loop).
         if (config.AutoUpdate && !justUpdated && await TryUpdateAsync(home, config, secrets, e.Args)) return;
 
+        // Restarted by the update button: the previous version handed over the unlocked key (one-time, 2 minutes).
+        var tokenIndex = Array.FindIndex(e.Args, a => a.Equals(Updater.UnlockTokenArgument, StringComparison.OrdinalIgnoreCase));
+        if (tokenIndex >= 0 && tokenIndex + 1 < e.Args.Length && secrets.IsLocked)
+            secrets.TryUnlockFromHandoff(home, e.Args[tokenIndex + 1]);
+        SecretStore.DiscardUpdateHandoff(home); // never leave one lying around
+
         if (secrets.IsLocked)
         {
             var unlock = new Ui.UnlockWindow(secrets);
