@@ -55,6 +55,21 @@
                             <Button x:Name="StopButton" Content="Stop" Click="Stop_Click" IsEnabled="False" />
                             <TextBlock x:Name="ModeText" VerticalAlignment="Center" Foreground="#555" />
                         </StackPanel>
+                        <Border DockPanel.Dock="Top" Margin="0,0,0,8" Padding="10,6" Background="#F6F4FB" BorderBrush="#DDD6F0" BorderThickness="1" CornerRadius="6">
+                            <StackPanel>
+                                <CheckBox x:Name="AutonomousCheck" Click="AutonomousCheck_Click" FontWeight="SemiBold"
+                                          Content="Run autonomously — no approval per action"
+                                          ToolTip="DeskBot works on its own and only asks before irreversible or outward-facing steps. Keep an eye on it; the stop hotkey always works." />
+                                <WrapPanel Margin="0,6,0,0">
+                                    <TextBlock Text="Administrator windows:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox x:Name="AdminModeBox" Width="260" SelectionChanged="AdminModeBox_SelectionChanged">
+                                        <ComboBoxItem Tag="avoid" Content="Avoid them (normal user)" />
+                                        <ComboBoxItem Tag="admin" Content="Run DeskBot as administrator" />
+                                    </ComboBox>
+                                </WrapPanel>
+                                <TextBlock x:Name="AdminStatusText" TextWrapping="Wrap" Foreground="#555" FontSize="12" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
                         <TextBlock x:Name="CostText" DockPanel.Dock="Top" Foreground="#555" Margin="0,0,0,8" TextWrapping="Wrap" />
                         <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Text="Activity" />
                         <ListBox x:Name="LogList" Margin="0,4,0,0" FontFamily="Consolas" FontSize="12"

@@ -1861,6 +1861,113 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             SafetyMode.ConfirmKeyboard => "Safety: ask before typing",
             _ => "Safety: autonomous",
         };
+        ShowRunOptions();
+    }
+
+    // ------------------------------------------------------------------ Run tab: autonomous and administrator mode
+
+    private bool _loadingRunOptions;
+
+    /// <summary>Shows the "Run autonomously" tick and the administrator choice as they are now.</summary>
+    private void ShowRunOptions()
+    {
+        _loadingRunOptions = true;
+        AutonomousCheck.IsChecked = _config.SafetyMode == SafetyMode.Autonomous;
+        AdminModeBox.SelectedIndex = _config.RunAsAdmin ? 1 : 0;
+        _loadingRunOptions = false;
+
+        var elevated = Native.IsSelfElevated;
+        AdminStatusText.Text = elevated
+            ? "DeskBot runs as administrator: it can also use programs that run as administrator. UAC prompts always need your own click."
+            : _config.RunAsAdmin
+                ? "Windows did not give administrator rights at this start, so DeskBot runs as a normal user. It asks again at the next start."
+                : "DeskBot runs as a normal user. It avoids administrator windows; when a step needs admin rights, it asks you to do that step.";
+        AdminStatusText.Foreground = new System.Windows.Media.SolidColorBrush(elevated
+            ? System.Windows.Media.Color.FromRgb(0xB0, 0x5A, 0x00) : System.Windows.Media.Color.FromRgb(0x55, 0x55, 0x55));
+    }
+
+    private void AutonomousCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (AutonomousCheck.IsChecked == true)
+        {
+            if (MessageBox.Show(
+                    "Let DeskBot work on its own?\n\nIt will no longer ask before each action. It still asks before irreversible or " +
+                    $"outward-facing steps (sending, deleting, buying, submitting). Keep an eye on it: {_config.StopHotkey} stops it at any time.",
+                    "Run autonomously", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            {
+                ShowRunOptions();
+                return;
+            }
+            if (_config.SafetyMode != SafetyMode.Autonomous) _config.SafetyModeBeforeAutonomous = _config.SafetyMode;
+            _config.SafetyMode = SafetyMode.Autonomous;
+        }
+        else
+        {
+            _config.SafetyMode = _config.SafetyModeBeforeAutonomous == SafetyMode.Autonomous
+                ? SafetyMode.ConfirmEach : _config.SafetyModeBeforeAutonomous;
+        }
+        _config.Save(_home);
+        LoadSettingsTab();     // the safety-mode choice on the Settings tab follows
+        UpdateModeText();
+        if (_runCts is not null)
+            AddLog($"{DateTime.Now:HH:mm:ss}  Safety mode changed to {_config.SafetyMode}; it applies from the next action.");
+    }
+
+    private void AdminModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingRunOptions || !IsInitialized) return;
+        var wantAdmin = AdminModeBox.SelectedIndex == 1;
+        if (wantAdmin == _config.RunAsAdmin) return;
+        if (_runCts is not null)
+        {
+            MessageBox.Show("Change this when no task is running: DeskBot has to restart for it.", "DeskBot");
+            ShowRunOptions();
+            return;
+        }
+
+        var app = (App)Application.Current;
+        if (wantAdmin)
+        {
+            if (Native.IsSelfElevated)
+            {
+                _config.RunAsAdmin = true;
+                _config.Save(_home);
+                ShowRunOptions();
+                return;
+            }
+            if (MessageBox.Show(
+                    "Restart DeskBot as administrator?\n\nWindows asks for permission now and at every next start. DeskBot can then also " +
+                    "use programs that run as administrator, so its mistakes can do more damage. UAC prompts still need your own click.",
+                    "Run as administrator", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            {
+                ShowRunOptions();
+                return;
+            }
+            _config.RunAsAdmin = true;
+            _config.Save(_home);
+            if (!app.TryRestart(elevated: true, [], Shutdown))
+            {
+                _config.RunAsAdmin = false; // Windows said no: stay as we were
+                _config.Save(_home);
+                ShowRunOptions();
+                StatusText.Text = "Windows did not give administrator rights. DeskBot keeps running as a normal user.";
+            }
+            return;
+        }
+
+        _config.RunAsAdmin = false;
+        _config.Save(_home);
+        ShowRunOptions();
+        if (Native.IsSelfElevated &&
+            MessageBox.Show("Restart DeskBot now as a normal user? Until it restarts, it keeps its administrator rights.",
+                "DeskBot", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        {
+            app.TryRestart(elevated: false, [], Shutdown);
+        }
+        else if (Native.IsSelfElevated)
+        {
+            AdminStatusText.Text = "Still running as administrator until DeskBot restarts; after that it runs as a normal user.";
+        }
     }
 
     // ------------------------------------------------------------------ Logs tab

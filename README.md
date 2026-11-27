@@ -250,13 +250,25 @@ scaled-down screenshot is all there is. Two things make that precise:
 
 Stronger vision models (Claude, GPT, Gemini) aim far better than small or "flash" models; for games that matters most.
 
-### Administrator windows
+### Running autonomously, and administrator windows
 
-Windows does not allow normal programs to click or type in windows that run as administrator (Device Manager,
-Task Manager, Registry Editor, installers, admin terminals). DeskBot detects such windows and tells the agent to ask
-you to do that step yourself, instead of losing its input. To let DeskBot control them, start DeskBot itself with
-"Run as administrator" (and remove the program from the blocked list), but be aware that the agent then has full
-administrator power over the computer.
+On the **Run** tab:
+
+- **Run autonomously** switches off the approval per action in one click (it sets the safety mode to Autonomous;
+  unticking it restores the mode you had). The agent still asks before irreversible or outward-facing steps, and is told
+  to finish routine steps on its own. The stop hotkey always works.
+- **Administrator windows** chooses how DeskBot deals with programs that run as administrator (Device Manager, Registry
+  Editor, installers, admin terminals). Windows doesn't let normal programs click or type in them; the input is lost.
+  - **Avoid them (normal user)** (default): the agent knows this from the start. It prefers ways that need no admin
+    rights (per-user settings and installs), never chooses "Run as administrator" itself, and when a step really needs
+    admin rights it asks you to do that one step, then continues. So it doesn't get stuck.
+  - **Run DeskBot as administrator**: DeskBot restarts itself elevated (Windows asks for permission, also at every next
+    start) and can then control administrator windows too. Its mistakes can then do more damage. Web pages it opens
+    still run with normal rights (the browser is started de-elevated). Switching back restarts DeskBot as a normal user.
+
+No program can click the UAC prompt itself (the dimmed "Do you want to allow…" screen): Windows runs it on a separate,
+protected desktop on purpose. The agent knows this and asks you to answer it. Programs on the blocked list stay blocked
+in both modes.
 
 ### Step limit
 

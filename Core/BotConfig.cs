@@ -67,6 +67,14 @@ public sealed class BotConfig
     public string ClaudeCodePath { get; set; } = "";
 
     public SafetyMode SafetyMode { get; set; } = SafetyMode.ConfirmEach;
+    /// <summary>The mode to go back to when "Run autonomously" on the Run tab is switched off again.</summary>
+    public SafetyMode SafetyModeBeforeAutonomous { get; set; } = SafetyMode.ConfirmEach;
+
+    /// <summary>
+    /// Start DeskBot as administrator (Windows asks for permission at every start), so it can also control programs that
+    /// run as administrator. False = stay a normal user and plan around administrator windows.
+    /// </summary>
+    public bool RunAsAdmin { get; set; } = false;
     /// <summary>
     /// Steps (actions) the agent may take before DeskBot asks the user whether to continue with
     /// the same number again. Asked every time the count is reached. 0 = never ask (no step limit).

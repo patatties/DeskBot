@@ -37,7 +37,7 @@ internal static class PromptBuilder
         - The user may use the computer at the same time. After a click the mouse pointer may jump back to where the
           user had it; that is expected. If an action is refused because the user was active, look at the fresh
           screenshot and continue from there.
-        - Some windows can't be controlled (programs running as administrator, the lock screen, UAC prompts).
+        - Some windows can't be controlled (the lock screen, UAC prompts; see "Administrator rights" below).
           If input is blocked, tell the user instead of retrying.
         - Narrate as you go: before each group of actions, write ONE short sentence (at most about 15 words) saying what
           you are doing now and why, or what you are trying to find out, in the language of the task. For example:
@@ -118,6 +118,40 @@ internal static class PromptBuilder
         return sb.ToString();
     }
 
+    /// <summary>What the agent must know about administrator windows, depending on how DeskBot runs.</summary>
+    private static string AdminRules(bool elevated) => elevated
+        ? """
+
+
+          Administrator rights:
+          - DeskBot runs as administrator, so you can also use programs and settings that run as administrator.
+          - The UAC prompt itself (the dimmed "Do you want to allow this app to make changes?" screen) can never be clicked by any
+            program. When one appears, call ask_user and ask the user to answer it themselves, then continue.
+          - Admin rights make mistakes more serious: be extra careful with system settings, installs and deletions.
+          """
+        : """
+
+
+          Administrator rights:
+          - DeskBot runs as a normal user. Windows blocks it from programs that run as administrator and from UAC prompts:
+            clicks and typing there are lost. Plan around that from the start:
+          - Prefer ways that need no admin rights: per-user settings, per-user installs, the app's own settings instead of
+            system-wide ones. Never choose "Run as administrator" yourself.
+          - If a step really needs administrator rights (a UAC prompt appears, or an action is refused because the window runs
+            as administrator), don't retry: call ask_user and ask the user to do that one step ("I'll do it myself"), then
+            take a screenshot and continue.
+          """;
+
+    private const string AutonomousRules = """
+
+
+        Working autonomously:
+        - The user lets you work without approving each action and may not be watching. Finish the task without asking about
+          routine steps; use ask_user only when you really can't continue, or before something irreversible or outward-facing
+          (sending, deleting, buying, submitting, changing accounts or security settings), as always.
+        - When you get stuck, try a different approach before giving up, and say clearly in your summary what you could not do.
+        """;
+
     /// <param name="warnings">Receives a message when files had to be left out because of the size limit.</param>
     public static string Build(BotHome home, BotConfig config, out List<string> warnings)
     {
@@ -125,6 +159,8 @@ internal static class PromptBuilder
         var sb = new StringBuilder();
         sb.Append(CoreRules);
         sb.Append(BrowserRules(config));
+        sb.Append(AdminRules(Native.IsSelfElevated));
+        if (config.SafetyMode == SafetyMode.Autonomous) sb.Append(AutonomousRules);
         if (config.AllowLearning) sb.Append(LearningRules);
         AppendKnowledge(sb, home, config, warnings);
         return sb.ToString();

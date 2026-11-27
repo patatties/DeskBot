@@ -38,10 +38,12 @@ public partial class App : Application
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(home.Root.ToLowerInvariant())))[..16];
         _singleInstance = new Mutex(initiallyOwned: true, $"Local\\DeskBot-{id}", out var isFirst);
         var justUpdated = e.Args.Contains(Updater.UpdatedArgument, StringComparer.OrdinalIgnoreCase);
-        if (!isFirst && justUpdated)
+        var restarted = justUpdated || e.Args.Contains(RestartArgument, StringComparer.OrdinalIgnoreCase);
+        if (!isFirst)
         {
-            // Started by the previous version, which is still closing: wait until it has exited.
-            try { isFirst = _singleInstance.WaitOne(TimeSpan.FromSeconds(15)); }
+            // Started by the previous DeskBot (update, or a restart with other rights), which is still closing: wait for it.
+            // Otherwise a short wait also covers a DeskBot that is just exiting.
+            try { isFirst = _singleInstance.WaitOne(TimeSpan.FromSeconds(restarted ? 15 : 2)); }
             catch (AbandonedMutexException) { isFirst = true; }
         }
         if (!isFirst)
@@ -70,6 +72,14 @@ public partial class App : Application
         }
 
         var startHidden = e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase) || config.StartMinimized;
+
+        // "Run DeskBot as administrator" chosen: restart elevated (Windows asks for permission). If the user says no,
+        // DeskBot simply starts as a normal user; the Run tab shows that.
+        if (config.RunAsAdmin && !Native.IsSelfElevated)
+        {
+            if (TryRestart(elevated: true, e.Args.Where(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase))))
+                return;
+        }
 
         // Password-protected keys stay locked during the update check (the public repository needs no token),
         // so after an update the password is asked only once, by the new version.
@@ -141,6 +151,50 @@ public partial class App : Application
             window.Close();
             MessageBox.Show($"DeskBot {update.Tag} could not be installed:\n\n{ex.Message}\n\nThe current version starts now.",
                 "DeskBot update", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+    }
+
+    /// <summary>The new DeskBot was started by this one; it waits until this one has closed.</summary>
+    public const string RestartArgument = "--restart";
+
+    /// <summary>
+    /// Starts DeskBot again, as administrator (UAC prompt) or as a normal user, and shuts this one down.
+    /// False when the new one could not be started (e.g. the UAC prompt was declined); this one then keeps running.
+    /// </summary>
+    /// <param name="shutdown">How to close this DeskBot once the new one started (the main window cleans up itself); default: exit the app.</param>
+    public bool TryRestart(bool elevated, IEnumerable<string> extraArgs, Action? shutdown = null)
+    {
+        var exe = Environment.ProcessPath;
+        if (exe is null) return false;
+        var args = new List<string> { RestartArgument };
+        args.AddRange(extraArgs);
+        try
+        {
+            System.Diagnostics.ProcessStartInfo psi;
+            if (elevated)
+            {
+                psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas" };
+                foreach (var a in args) psi.ArgumentList.Add(a);
+            }
+            else
+            {
+                // From an elevated DeskBot, Explorer starts the new one with normal rights (Explorer runs as the user).
+                // Explorer passes no arguments; the new DeskBot waits for this one anyway (2-second mutex wait).
+                psi = Native.IsSelfElevated
+                    ? new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = false, ArgumentList = { exe } }
+                    : new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false };
+                if (!Native.IsSelfElevated) foreach (var a in args) psi.ArgumentList.Add(a);
+            }
+            _singleInstance?.ReleaseMutex();
+            System.Diagnostics.Process.Start(psi);
+            if (shutdown is not null) shutdown(); else Shutdown(0);
+            return true;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Declined (UAC "No") or not allowed: keep running as we are.
+            try { _singleInstance?.WaitOne(0); } catch (AbandonedMutexException) { }
             return false;
         }
     }

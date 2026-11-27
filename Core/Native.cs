@@ -266,6 +266,9 @@ internal static partial class Native
 
     private static bool? _selfElevated;
 
+    /// <summary>True when DeskBot itself runs as administrator.</summary>
+    public static bool IsSelfElevated => _selfElevated ??= IsProcessElevated(System.Diagnostics.Process.GetCurrentProcess().Handle);
+
     /// <summary>True when the process runs as administrator (elevated).</summary>
     private static bool IsProcessElevated(IntPtr process)
     {

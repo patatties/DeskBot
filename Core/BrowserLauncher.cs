@@ -18,17 +18,35 @@ internal static class BrowserLauncher
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             throw new ArgumentException("Only web addresses starting with http:// or https:// can be opened.");
 
+        // When DeskBot runs as administrator, a browser started by it would be too. Browsing the web with admin rights
+        // is dangerous, so then the browser is started with normal rights.
+        var elevated = Native.IsSelfElevated;
+
         if (!privateMode)
         {
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            if (elevated)
+                Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = false, ArgumentList = { uri.AbsoluteUri } });
+            else
+                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
             return $"Opened {uri.Host} in the default browser.";
         }
 
         var browser = DefaultBrowser() ?? EdgeFallback()
                       ?? throw new InvalidOperationException("No browser found that supports a private window.");
-        var psi = new ProcessStartInfo(browser.Exe) { UseShellExecute = false };
-        psi.ArgumentList.Add(browser.PrivateFlag);
-        psi.ArgumentList.Add(uri.AbsoluteUri);
+        ProcessStartInfo psi;
+        if (elevated)
+        {
+            // runas /trustlevel:0x20000 starts a program as a basic (non-administrator) user.
+            psi = new ProcessStartInfo("runas.exe") { UseShellExecute = false, CreateNoWindow = true };
+            psi.ArgumentList.Add("/trustlevel:0x20000");
+            psi.ArgumentList.Add($"\"{browser.Exe}\" {browser.PrivateFlag} {uri.AbsoluteUri}");
+        }
+        else
+        {
+            psi = new ProcessStartInfo(browser.Exe) { UseShellExecute = false };
+            psi.ArgumentList.Add(browser.PrivateFlag);
+            psi.ArgumentList.Add(uri.AbsoluteUri);
+        }
         Process.Start(psi);
         return $"Opened {uri.Host} in a private {browser.Name} window.";
     }
