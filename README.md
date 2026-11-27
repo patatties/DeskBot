@@ -82,6 +82,8 @@ with `.bot` to move a bot; on another PC or account, enter the API key again.
   product name (`Outlook`), and for Windows apps such as Settings or Calculator the app inside its frame
   (`SystemSettings`, `CalculatorApp`). Typing a blocked program's name into the Run box (Win+R), Start search or
   Explorer's address bar is refused too, so the agent can't start e.g. `cmd` or `powershell -c …` that way.
+  Shells run as tabs in Windows Terminal (or in a console window) that don't own the window, so when any shell is
+  blocked (`powershell`, `pwsh`, `cmd`, `wsl`, `bash`), every terminal window is blocked as well.
 - Every pop-up (question, approval, step limit, "do it myself") can be confirmed with **Ctrl+Enter**. In a question
   from the agent, an empty answer with Ctrl+Enter means "OK, go ahead".
 - DeskBot's own windows are hidden from its screenshots.

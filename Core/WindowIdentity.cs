@@ -20,16 +20,34 @@ internal static partial class WindowIdentity
 
     private static readonly ConcurrentDictionary<uint, string[]> NamesByPid = new();
 
+    /// <summary>Programs whose windows host command-line shells (tabs or consoles).</summary>
+    private static readonly HashSet<string> TerminalHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "WindowsTerminal", "WindowsTerminalPreview", "OpenConsole", "conhost",
+    };
+
+    /// <summary>Command-line shells. Blocking one also blocks every terminal window, because any shell can run in it.</summary>
+    private static readonly HashSet<string> Shells = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "powershell", "pwsh", "cmd", "wsl", "bash", "ubuntu", "WindowsTerminal", "WindowsTerminalPreview", "OpenConsole", "conhost",
+    };
+
     /// <summary>The blocked entry this window matches, or null.</summary>
     public static string? BlockedMatch(IntPtr window, IEnumerable<string> blocked)
     {
         if (window == IntPtr.Zero) return null;
         var names = NamesOf(window);
-        foreach (var entry in blocked)
+        var entries = blocked.Select(b => (Entry: b, Name: Normalize(b))).Where(b => b.Name.Length > 0).ToList();
+        foreach (var (entry, name) in entries)
         {
-            var e = Normalize(entry);
-            if (e.Length > 0 && names.Any(n => n.Equals(e, StringComparison.OrdinalIgnoreCase))) return entry;
+            if (names.Any(n => n.Equals(name, StringComparison.OrdinalIgnoreCase))) return entry;
         }
+
+        // A terminal window (Windows Terminal, console) runs shells in tabs that don't own the window. When any shell is
+        // blocked, the terminal is too: otherwise "powershell" on the list does nothing for PowerShell in Windows Terminal.
+        if (names.Count > 0 && TerminalHosts.Contains(names[0]) &&
+            entries.FirstOrDefault(b => Shells.Contains(b.Name)) is { Entry: not null } shell)
+            return $"{shell.Entry} (in {names[0]})";
         return null;
     }
 

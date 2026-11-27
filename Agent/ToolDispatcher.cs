@@ -267,13 +267,20 @@ internal sealed class ToolDispatcher
             var (px, py) = pointerShot.ToScreen(t.X, t.Y);
             glide = _host.GlideAgentPointerAsync(px, py);
         }
-        else if (call.Name == "type" && await Task.Run(TypingSpot.Find, ct) is { } spot)
+        else if (call.Name == "type")
         {
             // Typing: the pointer first goes to where the text will appear (the text caret or the focused field).
             // When the computer is not shared, the real mouse goes along (only moved, never clicked).
-            glide = Task.WhenAll(_host.GlideAgentPointerAsync(spot.X, spot.Y),
-                                 _config.ShareWithUser ? Task.CompletedTask : Task.Run(() => Executor.PointAt(spot.X, spot.Y), ct));
-            _log.Write($"Typing at ({spot.X},{spot.Y}) on screen.");
+            if (await Task.Run(TypingSpot.Find, ct) is { } spot)
+            {
+                glide = Task.WhenAll(_host.GlideAgentPointerAsync(spot.X, spot.Y),
+                                     _config.ShareWithUser ? Task.CompletedTask : Task.Run(() => Executor.PointAt(spot.X, spot.Y), ct));
+                _log.Write($"Pointer to the {spot.How} at ({spot.X},{spot.Y}) on screen, where the text goes.");
+            }
+            else
+            {
+                _log.Write("No text cursor or input field found for this typing; the pointer stays where it is.");
+            }
         }
 
         if (changesScreen)
