@@ -118,13 +118,25 @@ internal static class ClaudeCodeRunner
 /// </summary>
 internal static class CodexRunner
 {
+    /// <summary>A TOML basic string: double quotes with backslashes and quotes escaped.</summary>
+    private static string Toml(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
     public static async Task<string> RunAsync(BotHome home, BotConfig config, string systemPrompt, string taskMessage,
         ToolPipeServer pipe, RunLog log, Action<string> say, CancellationToken ct, string workName = "codex")
     {
         var codex = CliTools.Locate(CliTools.Codex, config.CodexPath)
                     ?? throw new InvalidOperationException("Codex is not installed. Install it on the Model tab.");
 
-        var (loginCode, _) = await CliTools.QuickAsync(codex, ["login", "status"], ct);
+        int loginCode;
+        try
+        {
+            (loginCode, _) = await CliTools.QuickAsync(codex, ["login", "status"], ct);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // QuickAsync's own 30-second limit, not the user's Stop.
+            throw new InvalidOperationException("Codex did not answer within 30 seconds when checking the sign-in. Try 'Check' on the Model tab.");
+        }
         if (loginCode != 0)
             throw new InvalidOperationException("Codex is not signed in. Click 'Sign in' on the Model tab and sign in with your ChatGPT account.");
 
@@ -141,8 +153,9 @@ internal static class CodexRunner
             "--sandbox", "read-only",
             "-o", lastMessageFile,
             "-c", "approval_policy='never'",
-            "-c", $"mcp_servers.deskbot.command='{Environment.ProcessPath}'",
-            "-c", $"mcp_servers.deskbot.args=['{McpBridge.Argument}','{pipe.PipeName}']",
+            // TOML basic strings (double quotes, escaped): a path may contain ' (e.g. C:\Users\O'Brien\...).
+            "-c", $"mcp_servers.deskbot.command={Toml(Environment.ProcessPath ?? "DeskBot.exe")}",
+            "-c", $"mcp_servers.deskbot.args=[{Toml(McpBridge.Argument)},{Toml(pipe.PipeName)}]",
             "-c", "mcp_servers.deskbot.startup_timeout_sec=30",
             "-c", "mcp_servers.deskbot.tool_timeout_sec=900",
         };

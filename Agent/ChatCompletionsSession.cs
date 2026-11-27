@@ -51,6 +51,10 @@ internal sealed class ChatCompletionsSession : IModelSession
 
     private readonly ChatEndpoint _endpoint;
 
+    /// <summary>The service and model of this conversation (e.g. to measure the model's aim).</summary>
+    public ChatEndpoint Endpoint => _endpoint;
+    public string Model => _model;
+
     /// <summary>Told when DeskBot waits for a rate limit, so the user sees why nothing happens.</summary>
     public Action<string>? OnWait { get; set; }
     private readonly string _model;
@@ -338,6 +342,30 @@ internal sealed class ChatCompletionsSession : IModelSession
             }
             return root ?? throw new InvalidOperationException($"{endpoint.Name} returned an unreadable answer.");
         }
+    }
+
+    /// <summary>One question with one image and no tools (used to measure a model's aim). Returns the answer text.</summary>
+    public static async Task<string> AskWithImageAsync(ChatEndpoint endpoint, string model, string text, byte[] png, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["model"] = model,
+            ["max_tokens"] = 2000,
+            ["stream"] = false,
+            ["messages"] = new JsonArray(new JsonObject
+            {
+                ["role"] = "user",
+                ["content"] = new JsonArray(
+                    new JsonObject { ["type"] = "text", ["text"] = text },
+                    new JsonObject
+                    {
+                        ["type"] = "image_url",
+                        ["image_url"] = new JsonObject { ["url"] = "data:image/png;base64," + Convert.ToBase64String(png) },
+                    }),
+            }),
+        };
+        var root = await PostAsync(endpoint, body, ct);
+        return ContentText(root["choices"]?[0]?["message"]?["content"]);
     }
 
     public static async Task<string> TestConnectionAsync(ChatEndpoint endpoint, string model, CancellationToken ct)

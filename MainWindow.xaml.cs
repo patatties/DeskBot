@@ -124,8 +124,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         {
             _pendingResume = resume;
             _resumeTimer.Tick += (_, _) => ResumeCountdownTick();
-            Loaded += (_, _) => OfferResume();
-            if (config.StartMinimized) Dispatcher.BeginInvoke(OfferResume); // not shown: the tray icon tells instead
+            Dispatcher.BeginInvoke(OfferResume, System.Windows.Threading.DispatcherPriority.ApplicationIdle); // hidden: the tray icon tells
         }
 
         // Look for updates now and then, and show them on the Update button.
@@ -134,8 +133,8 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         Dispatcher.BeginInvoke(async () => await LookForUpdateAsync(quiet: true), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
 
         _apiChat = new ChatAssistant(home, config, _secrets, _usage);
-        Loaded += async (_, _) => await RestartApiAsync();
-        if (config.StartMinimized) Dispatcher.BeginInvoke(async () => await RestartApiAsync());
+        // Once, right after start: also when DeskBot starts hidden in the tray (autostart), when Loaded never fires.
+        Dispatcher.BeginInvoke(async () => await RestartApiAsync(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     // ------------------------------------------------------------------ Local API and MCP server
@@ -143,6 +142,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
     private Api.ApiServer? _api;
     private readonly ChatAssistant _apiChat;
     private readonly Queue<string> _activity = new();
+    private readonly SemaphoreSlim _apiChatLock = new(1, 1);
     private int _currentStep;
 
     /// <summary>Starts, restarts or stops the local server according to the settings.</summary>
@@ -261,6 +261,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
     Task<string?> Api.IDeskBotControl.ResumeAsync() => Dispatcher.InvokeAsync(() =>
     {
         if (_runCts is null) return "No task is running.";
+        if (!_pause.IsPaused) return (string?)null; // nothing to resume: leave the quiet-pause flag alone
         _quietPause = true;
         _pause.Resume();
         return (string?)null;
@@ -281,8 +282,17 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
     async Task<string> Api.IDeskBotControl.ChatAsync(string message, bool reset, CancellationToken ct)
     {
         if (await Dispatcher.InvokeAsync(SetupProblem) is { } problem) return problem;
-        if (reset) _apiChat.Reset();
-        return await _apiChat.SendAsync(message, ct);
+        // One API conversation: requests that arrive at the same time take turns.
+        await _apiChatLock.WaitAsync(ct);
+        try
+        {
+            if (reset) _apiChat.Reset();
+            return await _apiChat.SendAsync(message, ct);
+        }
+        finally
+        {
+            _apiChatLock.Release();
+        }
     }
 
     async Task<Api.DeskBotStatus> Api.IDeskBotControl.WaitUntilIdleAsync(TimeSpan max, CancellationToken ct)
@@ -868,10 +878,6 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             RestoreForeground(previous);
             return reply;
         }).Task;
-
-    // The Run tab no longer shows live screenshots (the result has that space now); they are still
-    // saved in the logs unless privacy mode is on.
-    public void ShowScreenshot(byte[] png) { }
 
     public void SetPaused(bool paused) => Dispatcher.BeginInvoke(() =>
     {
@@ -1507,6 +1513,10 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             LoadSettingsTab();
             RegisterStopHotkey();
             UpdateModeText();
+            // Everything that kept the old settings object gets the new one.
+            _chat.UseConfig(_config);
+            _apiChat.UseConfig(_config);
+            _ = RestartApiAsync();
         }
     }
 
@@ -1593,6 +1603,9 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         AvatarCheck.IsChecked = _config.ShowAvatar;
         AllScreensCheck.IsChecked = _config.UseAllScreens;
         SnapClicksCheck.IsChecked = _config.SnapClicks;
+        ElementMarksCheck.IsChecked = _config.ElementMarks;
+        VerifyTargetsCheck.IsChecked = _config.VerifyClickTargets;
+        CalibrateCheck.IsChecked = _config.CalibrateModels;
         CloseupsCheck.IsChecked = _config.PointerCloseups;
         RestApiCheck.IsChecked = _config.RestApiEnabled;
         McpCheck.IsChecked = _config.McpEnabled;
@@ -1691,15 +1704,9 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             if (update is null) { UpdateStatus.Text = $"DeskBot {Updater.CurrentVersion} is the newest version."; return; }
 
             UpdateStatus.Text = $"{update.Tag} is available.";
-            if (_runCts is not null) { UpdateStatus.Text += " Install it when no task is running."; return; }
-            if (MessageBox.Show($"DeskBot {update.Tag} is available (you have {Updater.CurrentVersion}).\n\nInstall it now? DeskBot restarts; " +
-                                "your settings, keys and memory stay as they are.", "DeskBot update",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-
-            using var install = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-            var progress = new Progress<string>(s => UpdateStatus.Text = s);
-            await Task.Run(() => Updater.InstallAsync(update, token, progress, [], install.Token));
-            Shutdown();
+            // Install through the same routine as the Update button: it keeps the password (handoff), stops and later
+            // resumes a running task, and guards against two updates at once.
+            UpdateNow_Click(sender, e);
         }
         catch (Exception ex)
         {
@@ -1751,6 +1758,12 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         if (text.Length == 0) { value = 0; return true; }
         return decimal.TryParse(text.Replace(',', '.'), System.Globalization.NumberStyles.Number,
                                 System.Globalization.CultureInfo.InvariantCulture, out value) && value >= 0;
+    }
+
+    private void ForgetCalibration_Click(object sender, RoutedEventArgs e)
+    {
+        Calibration.ForgetAll(_home);
+        SettingsResult.Text = "Aim measurements forgotten: each model is measured again at its next task.";
     }
 
     private void SaveSettings_Click(object sender, RoutedEventArgs e)
@@ -1810,6 +1823,9 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         _config.ShowAvatar = AvatarCheck.IsChecked == true;
         _config.UseAllScreens = AllScreensCheck.IsChecked == true;
         _config.SnapClicks = SnapClicksCheck.IsChecked == true;
+        _config.ElementMarks = ElementMarksCheck.IsChecked == true;
+        _config.VerifyClickTargets = VerifyTargetsCheck.IsChecked == true;
+        _config.CalibrateModels = CalibrateCheck.IsChecked == true;
         _config.PointerCloseups = CloseupsCheck.IsChecked == true;
         _config.BrowserPrivateMode = PrivateBrowserCheck.IsChecked == true;
         _config.HandleCookieBanners = CookieCheck.IsChecked == true;

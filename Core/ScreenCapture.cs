@@ -78,14 +78,17 @@ internal static class ScreenCapture
     /// <summary>Captures one screen (index into <see cref="Screens"/>), scaled so the long side is at most maxLongEdge.</summary>
     /// <param name="agentPoint">Where the agent's last mouse action went (real screen pixels); drawn as a magenta crosshair.</param>
     /// <param name="drawUserCursor">Draw the real mouse pointer. Off while sharing the computer: then it is the user's pointer, not the agent's.</param>
-    public static Shot Capture(int screenIndex, int maxLongEdge, Point? agentPoint = null, bool drawUserCursor = true)
+    public static Shot Capture(int screenIndex, int maxLongEdge, Point? agentPoint = null, bool drawUserCursor = true,
+        IReadOnlyList<ElementMark>? marks = null)
     {
         var screens = Screens();
-        return CaptureRect(screens[Math.Clamp(screenIndex, 0, screens.Count - 1)], maxLongEdge, agentPoint, drawUserCursor);
+        return CaptureRect(screens[Math.Clamp(screenIndex, 0, screens.Count - 1)], maxLongEdge, agentPoint, drawUserCursor, marks);
     }
 
     /// <summary>Captures any screen rectangle (a screen, or one window), scaled like <see cref="Capture"/>.</summary>
-    public static Shot CaptureRect(Rectangle bounds, int maxLongEdge, Point? agentPoint = null, bool drawUserCursor = true)
+    /// <param name="marks">Clickable elements to number on the image (click by number instead of coordinates).</param>
+    public static Shot CaptureRect(Rectangle bounds, int maxLongEdge, Point? agentPoint = null, bool drawUserCursor = true,
+        IReadOnlyList<ElementMark>? marks = null)
     {
         using var full = Grab(bounds);
 
@@ -96,13 +99,50 @@ internal static class ScreenCapture
         var scale = FitScale(bounds.Width, bounds.Height, longEdge);
 
         if (drawUserCursor) DrawCursor(full, bounds);
-        if (agentPoint is { } ap) DrawAgentMarker(full, bounds, ap, 1 / Math.Min(1.0, scale));
-        if (scale >= 0.999) return new Shot(ToPng(full), bounds.Width, bounds.Height, 1.0, bounds);
-
-        var (w, h) = ((int)Math.Round(bounds.Width * scale), (int)Math.Round(bounds.Height * scale));
-        using var small = Resize(full, w, h);
+        var (w, h) = scale >= 0.999
+            ? (bounds.Width, bounds.Height)
+            : ((int)Math.Round(bounds.Width * scale), (int)Math.Round(bounds.Height * scale));
+        using var output = scale >= 0.999 ? new Bitmap(full) : Resize(full, w, h);
         // Use the real ratio after rounding so coordinates map back exactly.
-        return new Shot(ToPng(small), w, h, (double)w / bounds.Width, bounds);
+        var k = (double)w / bounds.Width;
+
+        // Numbers and the pointer marker are drawn on the final image, so they stay sharp and readable.
+        if (marks is { Count: > 0 }) DrawMarks(output, bounds, marks, k);
+        if (agentPoint is { } ap) DrawAgentMarker(output, OutputSpace(bounds, ap, k), 1);
+        return new Shot(ToPng(output), w, h, k, bounds);
+    }
+
+    /// <summary>
+    /// Numbers each clickable element: a thin outline plus a small numbered badge at its top-left corner. The badge
+    /// colour alternates so neighbouring numbers stay apart.
+    /// </summary>
+    private static void DrawMarks(Bitmap bmp, Rectangle bounds, IReadOnlyList<ElementMark> marks, double k)
+    {
+        try
+        {
+            using var g = Graphics.FromImage(bmp);
+            g.SmoothingMode = SmoothingMode.None;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using var font = new Font("Segoe UI", 10f, FontStyle.Bold, GraphicsUnit.Pixel);
+            Color[] colors = [Color.FromArgb(230, 255, 140, 0), Color.FromArgb(230, 0, 150, 210)];
+            foreach (var m in marks)
+            {
+                var r = new RectangleF((float)((m.ScreenRect.Left - bounds.Left) * k), (float)((m.ScreenRect.Top - bounds.Top) * k),
+                                       (float)(m.ScreenRect.Width * k), (float)(m.ScreenRect.Height * k));
+                var color = colors[m.Id % 2];
+                using (var pen = new Pen(Color.FromArgb(160, color), 1)) g.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height);
+                var label = m.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var size = g.MeasureString(label, font);
+                var bx = Math.Clamp(r.X, 0, bmp.Width - size.Width);
+                var by = Math.Clamp(r.Y, 0, bmp.Height - size.Height);
+                using (var back = new SolidBrush(color)) g.FillRectangle(back, bx, by, size.Width, size.Height - 1);
+                g.DrawString(label, font, Brushes.White, bx, by - 1);
+            }
+        }
+        catch
+        {
+            // Missing numbers must never fail a screenshot.
+        }
     }
 
     /// <summary>

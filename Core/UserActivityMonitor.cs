@@ -105,6 +105,9 @@ internal sealed class UserActivityMonitor : IDisposable
     public void Start()
     {
         if (_thread is not null) return;
+        // Forget the previous task: the user worked in between, so an old pointer position must never be restored.
+        Interlocked.Exchange(ref _lastUserCursor, long.MinValue);
+        Interlocked.Exchange(ref _lastUserInputTicks, 0);
         var ready = new ManualResetEventSlim();
         _thread = new Thread(() =>
         {

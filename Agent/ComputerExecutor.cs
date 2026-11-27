@@ -24,10 +24,22 @@ internal sealed class ComputerExecutor
         var takenAt = DateTime.UtcNow;
         var count = ScreenCapture.Screens().Count;
         if (ActiveScreen >= count || !_config.UseAllScreens) ActiveScreen = 0; // screen unplugged, or main screen only
-        LastShot = ScreenCapture.Capture(ActiveScreen, _config.ScreenshotMaxLongEdge, AgentPoint, drawUserCursor: !_config.ShareWithUser);
+        var bounds = ScreenCapture.Screens()[ActiveScreen];
+        var marks = FindMarks(bounds);
+        LastShot = ScreenCapture.CaptureRect(bounds, _config.ScreenshotMaxLongEdge, AgentPoint, drawUserCursor: !_config.ShareWithUser, marks);
+        LastMarks = marks;
         LastShotUtc = takenAt;
         return LastShot;
     }
+
+    /// <summary>The clickable elements numbered on the last screenshot (empty when none, or when numbering is off).</summary>
+    public IReadOnlyList<ElementMark> LastMarks { get; private set; } = [];
+
+    /// <summary>The element list for the model, to send along with the last screenshot ("" when there are none).</summary>
+    public string MarksNote => ElementMap.Describe(LastMarks);
+
+    private List<ElementMark> FindMarks(System.Drawing.Rectangle area) =>
+        _config.ElementMarks ? ElementMap.Find(area, _config.BlockedProcesses) : [];
 
     /// <summary>
     /// Screenshot of only the window in front (cut to the screen it is on): fewer pixels, so cheaper and
@@ -47,8 +59,10 @@ internal sealed class ComputerExecutor
 
         var takenAt = DateTime.UtcNow;
         ActiveScreen = index;
-        LastShot = ScreenCapture.CaptureRect(visible, _config.ScreenshotMaxLongEdge, AgentPoint, drawUserCursor: !_config.ShareWithUser)
+        var marks = FindMarks(visible);
+        LastShot = ScreenCapture.CaptureRect(visible, _config.ScreenshotMaxLongEdge, AgentPoint, drawUserCursor: !_config.ShareWithUser, marks)
                    with { IsWindow = true };
+        LastMarks = marks;
         LastShotUtc = takenAt;
         return LastShot;
     }
@@ -73,15 +87,17 @@ internal sealed class ComputerExecutor
                 ? $"({c[0].GetDouble():0},{c[1].GetDouble():0})" : "current position";
         string Str(string key) => i.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
         string Mods() => Str("text") is { Length: > 0 } m ? $" holding {m}" : "";
+        // "on [12] button \"Save\"" when the model (or click_element) said what it means to hit.
+        string On() => Str("target") is { Length: > 0 } t ? $" on {t}" : "";
 
         return call.Name switch
         {
             "screenshot" => "Take a screenshot",
             "zoom" => "Zoom in on a region",
-            "left_click" => $"Left-click at {Coord()}{Mods()}",
-            "right_click" => $"Right-click at {Coord()}{Mods()}",
+            "left_click" => $"Left-click{On()} at {Coord()}{Mods()}",
+            "right_click" => $"Right-click{On()} at {Coord()}{Mods()}",
             "middle_click" => $"Middle-click at {Coord()}{Mods()}",
-            "double_click" => $"Double-click at {Coord()}{Mods()}",
+            "double_click" => $"Double-click{On()} at {Coord()}{Mods()}",
             "triple_click" => $"Triple-click at {Coord()}{Mods()}",
             "left_click_drag" => $"Drag from {Coord("start_coordinate")} to {Coord()}{Mods()}",
             "mouse_move" => $"Move mouse to {Coord()}",
@@ -101,6 +117,7 @@ internal sealed class ComputerExecutor
     public (string? Text, byte[]? Png) Execute(ToolCall call, CancellationToken ct)
     {
         var i = call.Input;
+        NeedsPointerCloseup = false; // only the action that sets it gets a close-up
         switch (call.Name)
         {
             case "screenshot":
@@ -127,7 +144,7 @@ internal sealed class ComputerExecutor
                 {
                     var (x, y) = Map(c);
                     // A click just beside a button / link / checkbox is moved onto it (not for triple-click text selection).
-                    if (_config.SnapClicks && call.Name != "triple_click" && LastShot is { } shot)
+                    if (_config.SnapClicks && call.Name != "triple_click" && !i.ContainsKey("_exact") && LastShot is { } shot)
                         (x, y, snapNote) = ClickSnapper.Snap(x, y, shot);
                     // No UI element known at the point (a game, a canvas): show the model a close-up of where it clicked.
                     NeedsPointerCloseup = snapNote is null && !ClickSnapper.HasClickableAt(x, y);

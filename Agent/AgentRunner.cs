@@ -29,7 +29,6 @@ public interface IAgentHost
     Task<Approval> ApproveAsync(string description, byte[]? screenshotPng, (double X, double Y)? targetInShot);
     /// <summary>Show a question from the agent. The user can answer, or do the step themselves.</summary>
     Task<UserReply> AskUserAsync(string question);
-    void ShowScreenshot(byte[] png);
     /// <summary>The agent waits because the user is using the computer.</summary>
     void SetPaused(bool paused);
     /// <summary>Glides the agent's own pointer to a screen position (real pixels) in 200 ms; completes on arrival.</summary>
@@ -130,6 +129,7 @@ public sealed class AgentRunner
         {
             var log = _log;
             log.Write($"Continue with a new direction from you: {direction}");
+            _dispatcher.ResetRunApprovals();
             _session.AddUserText("The previous attempt has ended" +
                                  (_lastResult is null ? "." : $" with this result: \"{_lastResult}\".") + "\n" + Guidance.Format(direction));
             return GuardedAsync(log, () => ApiLoopAsync(_session, _task, null, _dispatcher, log, ct));
@@ -175,7 +175,6 @@ public sealed class AgentRunner
                                             describeScreenshots: _config.Provider != Providers.Anthropic, _pause, _guidance);
         _dispatcher = dispatcher;
         var first = executor.TakeScreenshot();
-        _host.ShowScreenshot(first.Png);
         var taskMessage = PromptBuilder.TaskMessage(task, first, ScreenCount);
 
         try
@@ -184,6 +183,7 @@ public sealed class AgentRunner
                 return await CliRunAsync(system, taskMessage, dispatcher, log, ct);
             var session = CreateSession(_config.Provider, null, system);
             _session = session;
+            await MeasureAimAsync(session, first, dispatcher, log, ct);
             return await ApiLoopAsync(session, task, taskMessage, dispatcher, log, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested &&
@@ -199,7 +199,7 @@ public sealed class AgentRunner
             _session = session;
             dispatcher.DescribeScreenshots = provider != Providers.Anthropic;
             var shot = executor.TakeScreenshot();
-            _host.ShowScreenshot(shot.Png);
+            await MeasureAimAsync(session, shot, dispatcher, log, ct);
             var handoff = $"{task}\n\nNote: you are taking over this task from another AI model, which stopped with an error " +
                           $"({ex.Message}).{ProgressNote()}\nTake a fresh look at the screen, check what is already done, " +
                           "and continue from there. Do not redo finished steps.";
@@ -222,6 +222,34 @@ public sealed class AgentRunner
 
     /// <summary>A task conversation (with the computer actions) with an API provider.</summary>
     /// <param name="model">The model to use; null = the one saved for that provider.</param>
+    /// <summary>
+    /// Once per model (not Claude): measure whether it points systematically beside targets, and let the dispatcher
+    /// correct its coordinates. The result is remembered, so later tasks with the same model don't measure again.
+    /// </summary>
+    private async Task MeasureAimAsync(IModelSession session, Shot shot, ToolDispatcher dispatcher, RunLog log, CancellationToken ct)
+    {
+        dispatcher.Aim = null;
+        if (!_config.CalibrateModels || session is not ChatCompletionsSession chat) return;
+        var key = Calibration.Key(chat.Endpoint.Name, chat.Model);
+        var fit = Calibration.Load(_home, key);
+        if (fit is null)
+        {
+            log.Write($"Measuring how precisely {chat.Model} points (once per model)…");
+            _host.SetActivity(AgentMood.Thinking, "measuring how precisely this model points (once)…");
+            fit = await Calibration.MeasureAsync(chat.Endpoint, chat.Model, shot.Width, shot.Height, ct);
+            if (fit is null)
+            {
+                log.Write("The model gave no usable answer to the aiming test; its coordinates are used as they are.");
+                return; // not saved: tried again next task
+            }
+            Calibration.Save(_home, key, fit);
+        }
+        dispatcher.Aim = fit;
+        log.Write(fit.Applied
+            ? $"Aim correction for {chat.Model} is on ({fit.Note})."
+            : $"{chat.Model} points accurately enough; no aim correction needed ({fit.Note}).");
+    }
+
     private IModelSession CreateSession(string provider, string? model, string system)
     {
         var session = SessionFactory.Create(_config, _secrets, provider, model, system,

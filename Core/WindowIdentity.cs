@@ -18,7 +18,7 @@ internal static partial class WindowIdentity
         "explorer", "SearchHost", "SearchApp", "SearchUI", "StartMenuExperienceHost", "ShellExperienceHost",
     };
 
-    private static readonly ConcurrentDictionary<uint, string[]> NamesByPid = new();
+    private static readonly ConcurrentDictionary<uint, (string[] Names, long Started, DateTime At)> NamesByPid = new();
 
     /// <summary>Programs whose windows host command-line shells (tabs or consoles).</summary>
     private static readonly HashSet<string> TerminalHosts = new(StringComparer.OrdinalIgnoreCase)
@@ -94,11 +94,23 @@ internal static partial class WindowIdentity
         return names;
     }
 
-    private static string[] NamesOfPid(uint pid) => NamesByPid.GetOrAdd(pid, static id =>
+    /// <summary>
+    /// Names of a process. Cached only briefly and tied to the process's start time: Windows reuses process IDs, so a
+    /// long-lived cache could give a new (blocked) program the names of an old (allowed) one. Failures are not cached.
+    /// </summary>
+    private static string[] NamesOfPid(uint pid)
     {
         try
         {
-            using var p = Process.GetProcessById((int)id);
+            using var p = Process.GetProcessById((int)pid);
+            long started;
+            try { started = p.StartTime.ToUniversalTime().Ticks; }
+            catch { started = 0; } // protected process: no start time; use a short cache anyway
+
+            if (NamesByPid.TryGetValue(pid, out var cached) && cached.Started == started &&
+                DateTime.UtcNow - cached.At < TimeSpan.FromSeconds(10))
+                return cached.Names;
+
             var list = new List<string> { p.ProcessName };
             try
             {
@@ -110,13 +122,15 @@ internal static partial class WindowIdentity
                 }
             }
             catch { /* elevated or protected process: the process name is enough */ }
-            return list.ToArray();
+            var names = list.ToArray();
+            NamesByPid[pid] = (names, started, DateTime.UtcNow);
+            return names;
         }
         catch
         {
-            return [];
+            return []; // process gone or no access: not cached
         }
-    });
+    }
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 

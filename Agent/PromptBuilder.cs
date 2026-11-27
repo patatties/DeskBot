@@ -21,9 +21,14 @@ internal static class PromptBuilder
           middle): the dot is exactly where your last mouse action went. Any normal arrow pointer you see may be the
           user's; ignore it. After each click, check that the dot sits on what you meant to hit. If it is beside the
           target, your coordinates are off: correct by that distance (or zoom in) instead of clicking the same spot again.
-        - Aim precisely: click the centre of the element itself (the button, the checkbox box, the link text), never its
-          edge or the empty space next to it. For small targets (checkboxes, small icons, close/minimise buttons, small
-          links, menu entries) zoom in on that area first and take the coordinates from there.
+        - CLICK BY NUMBER: screenshots number the clickable elements (small orange/blue badges) and come with a list such
+          as [12] button "Save". To click, hover or right-click one of them, use click_element with its number: DeskBot
+          clicks its exact centre, so it never misses. This is the normal way to click.
+        - Use coordinates only for things without a number (games, drawings, maps, empty areas, text positions). Then
+          always give "target" (what you mean to hit, e.g. "Save button"). If something else is under that point while a
+          numbered element matches your target, DeskBot does not click and tells you which number to use.
+        - Aim precisely with coordinates: the centre of the thing itself, never its edge or the space next to it. For
+          small targets zoom in first and take the coordinates from the grid labels.
         - Positions from read_window (@(x,y)) are exact: when the item you want has one, click there instead of estimating.
         - If a click result says DeskBot moved your click, your estimate was slightly off: aim more carefully next time.
         - Zoom images and pointer close-ups have a grid whose labels are full-screenshot coordinates. Read the target's

@@ -21,6 +21,11 @@ internal static class GenericTools
     private static JsonElement Str(string description) => JsonSerializer.SerializeToElement(new { type = "string", description });
     private static JsonElement Num(string description) => JsonSerializer.SerializeToElement(new { type = "number", description });
 
+    /// <summary>What the model means to hit: DeskBot checks it against what is really under the point before clicking.</summary>
+    private static readonly JsonElement Target =
+        Str("What you intend to click, in a few words, e.g. 'Save button' or 'search field'. DeskBot checks it against what " +
+            "is really under the point and refuses a click that would hit something else.");
+
     private static readonly JsonElement Modifiers =
         Str("Optional modifier keys held during the action: 'shift', 'ctrl', 'alt', 'super' or a combination like 'ctrl+shift'.");
 
@@ -38,14 +43,15 @@ internal static class GenericTools
                 type = "array", items = new { type = "integer" }, minItems = 4, maxItems = 4,
                 description = "[x0, y0, x1, y1]: top-left and bottom-right corner in screenshot pixels.",
             }))),
-        Tool("left_click", "Left-click at a point (screenshot pixels).", ["coordinate"],
-            ("coordinate", Coord("[x, y] in screenshot pixels, origin top left.")), ("text", Modifiers)),
-        Tool("right_click", "Right-click at a point (screenshot pixels).", ["coordinate"],
-            ("coordinate", Coord("[x, y] in screenshot pixels.")), ("text", Modifiers)),
-        Tool("double_click", "Double-click at a point (screenshot pixels).", ["coordinate"],
-            ("coordinate", Coord("[x, y] in screenshot pixels.")), ("text", Modifiers)),
+        Tool("left_click", "Left-click at a point (screenshot pixels). For a NUMBERED element use click_element instead: it is exact.",
+            ["coordinate", "target"],
+            ("coordinate", Coord("[x, y] in screenshot pixels, origin top left.")), ("target", Target), ("text", Modifiers)),
+        Tool("right_click", "Right-click at a point (screenshot pixels). For a numbered element use click_element.", ["coordinate", "target"],
+            ("coordinate", Coord("[x, y] in screenshot pixels.")), ("target", Target), ("text", Modifiers)),
+        Tool("double_click", "Double-click at a point (screenshot pixels). For a numbered element use click_element.", ["coordinate", "target"],
+            ("coordinate", Coord("[x, y] in screenshot pixels.")), ("target", Target), ("text", Modifiers)),
         Tool("triple_click", "Triple-click at a point, e.g. to select a whole line.", ["coordinate"],
-            ("coordinate", Coord("[x, y] in screenshot pixels.")), ("text", Modifiers)),
+            ("coordinate", Coord("[x, y] in screenshot pixels.")), ("target", Target), ("text", Modifiers)),
         Tool("left_click_drag", "Press the left button at start_coordinate, drag to coordinate and release.",
             ["start_coordinate", "coordinate"],
             ("start_coordinate", Coord("[x, y] where the drag starts.")), ("coordinate", Coord("[x, y] where the drag ends.")),

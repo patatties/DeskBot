@@ -66,7 +66,7 @@ public static class McpBridge
                         {
                             ["protocolVersion"] = message!["params"]?["protocolVersion"]?.DeepClone() ?? DefaultProtocolVersion,
                             ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
-                            ["serverInfo"] = new JsonObject { ["name"] = "deskbot", ["version"] = "0.2.0" },
+                            ["serverInfo"] = new JsonObject { ["name"] = "deskbot", ["version"] = Core.Updater.CurrentVersion.ToString() },
                             ["instructions"] = "Tools to see this Windows computer's screen and control mouse and keyboard.",
                         };
                         break;

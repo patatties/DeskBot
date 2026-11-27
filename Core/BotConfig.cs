@@ -88,6 +88,12 @@ public sealed class BotConfig
     public bool SnapClicks { get; set; } = true;
     /// <summary>After hovering and after clicks in games/canvases, send the model a close-up of its pointer with a coordinate grid.</summary>
     public bool PointerCloseups { get; set; } = true;
+    /// <summary>Number the clickable elements on screenshots, so the agent clicks by number instead of estimating coordinates.</summary>
+    public bool ElementMarks { get; set; } = true;
+    /// <summary>Before a coordinate click, check that what is under the point matches what the agent says it wants to click.</summary>
+    public bool VerifyClickTargets { get; set; } = true;
+    /// <summary>Measure each non-Claude model's systematic aiming error once and correct it.</summary>
+    public bool CalibrateModels { get; set; } = true;
 
     /// <summary>Local REST API (127.0.0.1 only, token required). Off by default.</summary>
     public bool RestApiEnabled { get; set; } = false;

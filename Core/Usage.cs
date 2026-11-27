@@ -112,12 +112,27 @@ public static class AnthropicPricing
 
     /// <summary>
     /// Estimated cost: uncached input at the list price, cache reads at 10% and cache writes at 125%
-    /// of the input price. Null for an unknown model.
+    /// of the input price. A Claude model that is not in the table (a dated or newer id) is priced like the most
+    /// expensive model of its family, or of all, so the spending limits keep working. Null for non-Claude models.
     /// </summary>
     public static decimal? Estimate(string model, long input, long output, long cacheRead, long cacheWrite)
     {
-        if (!Prices.TryGetValue(model, out var p)) return null;
+        if (PriceFor(model) is not { } p) return null;
         const decimal perMillion = 1_000_000m;
         return (input * p.Input + cacheRead * p.Input * 0.1m + cacheWrite * p.Input * 1.25m + output * p.Output) / perMillion;
+    }
+
+    private static (decimal Input, decimal Output)? PriceFor(string model)
+    {
+        if (Prices.TryGetValue(model, out var exact)) return exact;
+        var m = model.ToLowerInvariant();
+        if (!m.Contains("claude")) return null;
+        // Longest table id that the model id starts with (e.g. "claude-opus-5-5-20261101" → "claude-opus-5-5").
+        var prefix = Prices.Keys.Where(k => m.StartsWith(k, StringComparison.OrdinalIgnoreCase)).OrderByDescending(k => k.Length).FirstOrDefault();
+        if (prefix is not null) return Prices[prefix];
+        // Otherwise the most expensive of its family, or of all: better too high than no limit at all.
+        var family = new[] { "fable", "opus", "sonnet", "haiku" }.FirstOrDefault(f => m.Contains(f));
+        var candidates = family is null ? Prices : Prices.Where(kv => kv.Key.Contains(family));
+        return candidates.Select(kv => kv.Value).DefaultIfEmpty(Prices.Values.MaxBy(v => v.Output)).MaxBy(v => v.Output);
     }
 }

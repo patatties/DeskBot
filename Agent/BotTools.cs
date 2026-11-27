@@ -16,6 +16,7 @@ internal sealed partial class BotTools
     public const string SwitchScreen = "switch_screen";
     public const string ReadWindow = "read_window";
     public const string WindowScreenshot = "window_screenshot";
+    public const string ClickElement = "click_element";
     // Chat tools: the bot manages its own notes and looks at past runs. No screen, mouse or keyboard.
     public const string ListNotes = "list_notes";
     public const string ReadNote = "read_note";
@@ -134,7 +135,8 @@ internal sealed partial class BotTools
             {
                 var run = Arg("run").Replace('\\', '/').Trim('/');
                 var dir = Path.GetFullPath(Path.Combine(_home.LogsDir, run));
-                if (!dir.StartsWith(Path.GetFullPath(_home.LogsDir), StringComparison.OrdinalIgnoreCase) || !Directory.Exists(dir))
+                var logsRoot = Path.GetFullPath(_home.LogsDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (!dir.StartsWith(logsRoot, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(dir))
                     throw new ArgumentException("Unknown run. Use an id from list_runs.");
                 var log = Path.Combine(dir, "run.log");
                 if (!File.Exists(log)) throw new ArgumentException("This run has no log.");
@@ -196,6 +198,21 @@ internal sealed partial class BotTools
                 "or when the user must do something themselves such as entering a password.",
                 Props(("question", "string", "The question or request for the user. Be specific and short.")),
                 ["question"]),
+            new(ClickElement,
+                "Click a NUMBERED element of the last screenshot exactly (numbers in orange/blue badges, listed with the " +
+                "screenshot). Always prefer this over clicking coordinates when the thing you want has a number: it never " +
+                "misses. Use coordinates only for things without a number (games, drawings, empty areas).",
+                new Dictionary<string, JsonElement>
+                {
+                    ["id"] = JsonSerializer.SerializeToElement(new { type = "integer", description = "The element's number on the last screenshot." }),
+                    ["action"] = JsonSerializer.SerializeToElement(new
+                    {
+                        type = "string",
+                        @enum = new[] { "left_click", "right_click", "double_click", "hover" },
+                        description = "What to do with it. Default left_click.",
+                    }),
+                },
+                ["id"]),
             new(OpenBrowser,
                 "Open a web page in a new browser window (in private/incognito mode when the user requires it). " +
                 "Use this to start any web browsing instead of opening a browser by hand. Then read the page with read_window " +

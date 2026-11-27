@@ -14,7 +14,7 @@ public sealed class ChatAssistant
     private const int MaxToolRounds = 25;
 
     private readonly BotHome _home;
-    private readonly BotConfig _config;
+    private BotConfig _config;
     private readonly SecretStore _secrets;
     private readonly UsageTracker _usage;
     private readonly List<(bool FromUser, string Text)> _history = [];
@@ -33,6 +33,16 @@ public sealed class ChatAssistant
 
     /// <summary>Lines for the Activity-style log of the chat (tool use).</summary>
     public event Action<string>? Log;
+
+    /// <summary>Uses new settings (config.json was edited by hand). The conversation starts again with the new provider.</summary>
+    public void UseConfig(BotConfig config)
+    {
+        _config = config;
+        _session = null;
+        _sessionProvider = null;
+        _dispatcher = null;
+        _log = null;
+    }
 
     /// <summary>Forgets the conversation.</summary>
     public void Reset()
@@ -140,7 +150,6 @@ public sealed class ChatAssistant
         public Task<Approval> ApproveAsync(string description, byte[]? screenshotPng, (double X, double Y)? targetInShot) =>
             Task.FromResult(Approval.Deny);
         public Task<UserReply> AskUserAsync(string question) => Task.FromResult(new UserReply(ReplyKind.NoAnswer));
-        public void ShowScreenshot(byte[] png) { }
         public void SetPaused(bool paused) { }
         public Task GlideAgentPointerAsync(int x, int y) => Task.CompletedTask;
         public void SetAvatarClickThrough(bool clickThrough) { }

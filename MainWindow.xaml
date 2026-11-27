@@ -442,6 +442,16 @@
                         </GroupBox>
                         <GroupBox Header="Behaviour">
                             <StackPanel>
+                                <CheckBox x:Name="ElementMarksCheck" Content="Number the clickable elements on screenshots, so the agent clicks by number (exact)" Margin="0,2"
+                                          ToolTip="Buttons, links, fields, tabs… found through Windows UI Automation get numbers; the agent clicks their exact centre. Games and drawings have no numbers and still use coordinates." />
+                                <CheckBox x:Name="VerifyTargetsCheck" Content="Check coordinate clicks: don't click when something else is under the point than the agent intends" Margin="0,2"
+                                          ToolTip="The agent says what it wants to hit. If a numbered element matches that but the point is elsewhere, DeskBot does not click and tells the agent the right number." />
+                                <StackPanel Orientation="Horizontal" Margin="0,2">
+                                    <CheckBox x:Name="CalibrateCheck" Content="Measure each model's aim once and correct systematic offsets" VerticalAlignment="Center"
+                                              ToolTip="For non-Claude models: a test image with numbered dots shows whether the model points systematically beside its target; DeskBot then corrects that." />
+                                    <Button Content="Measure again" Click="ForgetCalibration_Click" Margin="10,0,0,0" Padding="8,1" MinWidth="0"
+                                            ToolTip="Forget all measurements; each model is measured again at its next task." />
+                                </StackPanel>
                                 <CheckBox x:Name="SnapClicksCheck" Content="Correct near-misses: move a click that lands just beside a button, link or checkbox onto it" Margin="0,2"
                                           ToolTip="Uses Windows UI Automation. Only when exactly one clickable element is within a few pixels; the agent is told when a click was moved." />
                                 <CheckBox x:Name="CloseupsCheck" Content="Show the agent a close-up of its pointer after hovering, and after clicks in games (more precise aiming)" Margin="0,2"

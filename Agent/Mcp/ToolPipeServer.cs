@@ -133,7 +133,7 @@ internal sealed class ToolPipeServer : IAsyncDisposable
         {
             outcome = await _dispatcher.ExecuteAsync(call, ct);
             // Show the model the effect of each action right away; saves a separate screenshot call.
-            if (call.IsComputer && !outcome.IsError && outcome.Png is null && !ComputerMembers.ReadOnly.Contains(name))
+            if ((call.IsComputer || name == BotTools.ClickElement) && !outcome.IsError && outcome.Png is null && !ComputerMembers.ReadOnly.Contains(name))
                 outcome = _dispatcher.AttachScreenshot(outcome);
         }
         finally

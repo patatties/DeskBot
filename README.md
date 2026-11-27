@@ -232,6 +232,25 @@ has the focus), so you can see where the text goes.
 
 In screenshots the agent sees its own pointer as a magenta crosshair, so it can check whether a click landed where it meant.
 
+### Clicking precisely
+
+Vision models estimate coordinates, and many (especially small, cheap or "flash" models) estimate badly; some also
+think in a different coordinate system than the screenshot. So DeskBot avoids estimating where it can, and checks
+where it can't (all three on by default, Settings → Behaviour):
+
+1. **Click by number.** Every screenshot numbers the clickable elements that are really visible (buttons, links,
+   fields, tabs, menu items, list items… found through Windows UI Automation, not hidden behind other windows, not in
+   blocked programs) and comes with a list like `[12] button "Save"`. The agent uses `click_element(12)` and DeskBot
+   clicks the exact centre, after checking that the element is still there. This is the normal way to click.
+2. **Check before a coordinate click.** For things without a number (games, drawings, empty areas) the agent clicks by
+   coordinates and says what it means to hit (`target`). If something else is under that point while a numbered
+   element matches the target, DeskBot doesn't click at all and tells the agent which number to use. A wrong click
+   becomes a missed turn instead of damage.
+3. **Aim measurement per model.** The first time a non-Claude model is used, it gets a test image with 7 numbered
+   dots at known places. When it points systematically beside them (a shift, or a different scale because the provider
+   resized the image), DeskBot corrects its coordinates from then on. Models that aim well, or answer inconsistently,
+   get no correction. "Measure again" forgets the measurements.
+
 **Near-miss correction** (Settings → Behaviour, on by default): screenshots are scaled down, so on a large or
 ultrawide screen one screenshot pixel is two or more real pixels and small targets are easily missed by a hair. When a
 click lands just beside a button, link, checkbox, field or list item, DeskBot moves it to the centre of that element

@@ -23,7 +23,15 @@ internal sealed class ToolDispatcher
     private DateTime _resumedAtUtc = DateTime.MinValue;
 
     public ComputerExecutor Executor { get; }
-    public bool AllowAll { get; private set; }
+    /// <summary>
+    /// No approval per action: read from the settings at every action, so switching "Run autonomously" off during a task
+    /// brings the approvals back at once. "Allow all for this task" in an approval dialog only lasts for this run.
+    /// </summary>
+    public bool AllowAll => _allowAllThisRun || _config.SafetyMode == SafetyMode.Autonomous;
+    private bool _allowAllThisRun;
+
+    /// <summary>A new direction starts a new run: "Allow all for this task" from before no longer counts.</summary>
+    public void ResetRunApprovals() => _allowAllThisRun = false;
 
     /// <param name="describeScreenshots">Add the pixel size as text to screenshot results (helps non-Claude models).</param>
     public ToolDispatcher(BotConfig config, IAgentHost host, RunLog log, ComputerExecutor executor, BotTools tools,
@@ -37,7 +45,7 @@ internal sealed class ToolDispatcher
         _tools = tools;
         DescribeScreenshots = describeScreenshots;
         _pause = pause;
-        AllowAll = config.SafetyMode == SafetyMode.Autonomous;
+
     }
 
     /// <summary>
@@ -90,7 +98,9 @@ internal sealed class ToolDispatcher
         await CheckStepLimitAsync();
         try
         {
-            if (call.IsComputer) return await ExecuteComputerAsync(call, ct);
+            if (call.IsComputer) return await ExecuteComputerAsync(WithAimCorrection(call), ct);
+
+            if (call.Name == BotTools.ClickElement) return await ClickElementAsync(call, ct);
 
             if (BotTools.ChatToolNames.Contains(call.Name) && call.Name is not (BotTools.SaveMemory or BotTools.SaveSkill))
             {
@@ -138,7 +148,7 @@ internal sealed class ToolDispatcher
                     if (answer == Approval.StopRun) throw new OperationCanceledException();
                     if (answer == Approval.Deny)
                         return new ToolOutcome(call.Id, false, "The user declined opening this page.", null, true);
-                    if (answer == Approval.AllowAllThisRun) AllowAll = true;
+                    if (answer == Approval.AllowAllThisRun) _allowAllThisRun = true;
                 }
                 _log.Write($"> {what}");
                 if (!_config.BrowserPrivateMode)
@@ -169,10 +179,9 @@ internal sealed class ToolDispatcher
                 var shot = Executor.SwitchScreen(number);
                 _log.Write($"> Switched to screen {number} ({shot.ScreenBounds.Width}x{shot.ScreenBounds.Height})");
                 _log.SaveScreenshot(shot.Png);
-                _host.ShowScreenshot(shot.Png);
                 return new ToolOutcome(call.Id, false,
                     $"Now on screen {number}. This screenshot is {shot.Width}x{shot.Height} pixels; " +
-                    "all coordinates now refer to this screen.", shot.Png, false);
+                    WithMarks("all coordinates now refer to this screen."), shot.Png, false);
             }
 
             if (call.Name == BotTools.ReadWindow)
@@ -186,10 +195,9 @@ internal sealed class ToolDispatcher
                 var shot = await Task.Run(() => Executor.TakeWindowScreenshot(window), ct);
                 _log.Write($"> Window screenshot: {Native.WindowTitle(window)} ({shot.ScreenBounds.Width}x{shot.ScreenBounds.Height})");
                 _log.SaveScreenshot(shot.Png);
-                _host.ShowScreenshot(shot.Png);
-                return new ToolOutcome(call.Id, false, shot.IsWindow
+                return new ToolOutcome(call.Id, false, WithMarks(shot.IsWindow
                     ? $"Screenshot of the window only, {shot.Width}x{shot.Height} pixels. Coordinates refer to this image until the next screenshot."
-                    : $"No usable window in front, so this is the whole screen, {shot.Width}x{shot.Height} pixels.", shot.Png, false);
+                    : $"No usable window in front, so this is the whole screen, {shot.Width}x{shot.Height} pixels."), shot.Png, false);
             }
 
             if (call.Name is BotTools.SaveMemory or BotTools.SaveSkill)
@@ -214,10 +222,83 @@ internal sealed class ToolDispatcher
         }
     }
 
+    /// <summary>
+    /// click_element: clicks the exact centre of a numbered element of the last screenshot, after checking that it is
+    /// still there. It then runs like a normal click (blocked programs, approvals, pointer, close-ups all apply).
+    /// </summary>
+    private async Task<ToolOutcome> ClickElementAsync(ToolCall call, CancellationToken ct)
+    {
+        var id = call.Input.TryGetValue("id", out var v) && v.TryGetInt32(out var n) ? n : 0;
+        var action = call.Input.TryGetValue("action", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String
+            ? a.GetString() : "left_click";
+        var name = action switch
+        {
+            "right_click" => "right_click",
+            "double_click" => "double_click",
+            "hover" => "mouse_move",
+            _ => "left_click",
+        };
+        ToolOutcome Fail(string text) => new(call.Id, false, text, null, true);
+
+        if (Executor.LastMarks.FirstOrDefault(m => m.Id == id) is not { } mark)
+            return Fail($"There is no element [{id}] on the last screenshot. Take a new screenshot and use its numbers.");
+        if (Executor.LastShot is not { } shot || shot.FromScreen(mark.Center.X, mark.Center.Y) is not { } p)
+            return Fail($"Element [{id}] is not on the current screenshot. Take a new screenshot.");
+        if (!await Task.Run(() => ElementMap.StillThere(mark), ct))
+            return Fail($"Element [{id}] ({mark.Describe()}) is no longer where it was: the screen changed. Take a new screenshot.");
+
+        var input = new Dictionary<string, System.Text.Json.JsonElement>
+        {
+            ["coordinate"] = System.Text.Json.JsonSerializer.SerializeToElement(new[] { p.X, p.Y }),
+            ["target"] = System.Text.Json.JsonSerializer.SerializeToElement($"[{id}] {mark.Describe()}"),
+            ["_exact"] = System.Text.Json.JsonSerializer.SerializeToElement(true),
+        };
+        var outcome = await ExecuteComputerAsync(new ToolCall(call.Id, name, true, input), ct);
+        // click_element is DeskBot's own tool, not part of Claude's computer toolset.
+        return outcome with
+        {
+            IsComputer = false,
+            Text = outcome.IsError ? outcome.Text : $"{(name == "mouse_move" ? "Hovering over" : "Clicked")} [{id}] {mark.Describe()}. {outcome.Text}",
+        };
+    }
+
+    /// <summary>
+    /// Before a coordinate click with a "target": if what is under the point is not the target, but a numbered element
+    /// clearly is, the click is refused (nothing happens) and the model is told which number to use. Clicks without a
+    /// better candidate go ahead, so this never blocks clicks it can't judge.
+    /// </summary>
+    private string? CheckClickTarget(ToolCall call)
+    {
+        if (!_config.VerifyClickTargets || call.Name is not ("left_click" or "right_click" or "double_click")) return null;
+        if (call.Input.ContainsKey("_exact")) return null;
+        var target = call.Input.TryGetValue("target", out var t) && t.ValueKind == System.Text.Json.JsonValueKind.String ? t.GetString() ?? "" : "";
+        if (target.Trim().Length == 0 || Executor.LastShot is not { } shot || ComputerExecutor.Target(call) is not { } c) return null;
+
+        var candidates = Executor.LastMarks
+            .Select(m => (Mark: m, Score: ElementMap.Match(target, m.Name)))
+            .Where(x => x.Score >= 0.5).OrderByDescending(x => x.Score).Take(3).ToList();
+        if (candidates.Count == 0) return null; // nothing better to offer: let the click happen
+
+        var (sx, sy) = shot.ToScreen(c.X, c.Y);
+        if (candidates.Any(x => x.Mark.ScreenRect.Contains(sx, sy))) return null; // on a matching element
+        var hit = ElementMap.ClickableAt(sx, sy);
+        if (hit is { } h && ElementMap.Match(target, h.Name) >= 0.5) return null; // what is there matches
+
+        var there = hit is { } hh ? (hh.Name.Length > 0 ? $"{hh.Role} \"{hh.Name}\"" : $"a {hh.Role}") : "nothing clickable";
+        var suggestions = string.Join(" or ", candidates.Select(x => $"[{x.Mark.Id}] {x.Mark.Describe()}"));
+        _log.Write($"Click refused: at ({c.X:0},{c.Y:0}) is {there}, not \"{target}\"; suggested {suggestions}");
+        return $"Not clicked: at ({c.X:0},{c.Y:0}) there is {there}, not \"{target}\". Your target looks like {suggestions}. " +
+               "Use click_element with that number (it is exact), or correct your coordinates.";
+    }
+
     private async Task<ToolOutcome> ExecuteComputerAsync(ToolCall call, CancellationToken ct)
     {
         var description = ComputerExecutor.Describe(call);
         var changesScreen = !ComputerMembers.ReadOnly.Contains(call.Name);
+
+        // A coordinate click that would hit something other than what the model says it wants: refuse it.
+        if (await Task.Run(() => CheckClickTarget(call), ct) is { } refusal)
+            return new ToolOutcome(call.Id, true, refusal, null, true);
 
         // Typing something that looks like a password or key: hide it in the log and always ask first,
         // whatever the safety mode (the agent is instructed never to type passwords).
@@ -244,11 +325,10 @@ internal sealed class ToolDispatcher
             }
             var fresh = Executor.TakeScreenshot();
             _log.SaveScreenshot(fresh.Png);
-            _host.ShowScreenshot(fresh.Png);
             var why = pausedSinceLastLook ? "the user paused the task in between" : "the user was using the computer";
             return new ToolOutcome(call.Id, true,
                 $"Not executed: {why}, so the screen may have changed. This is a fresh screenshot " +
-                $"({fresh.Width}x{fresh.Height}); look at it and decide the next action again.", fresh.Png, true);
+                WithMarks($"({fresh.Width}x{fresh.Height}); look at it and decide the next action again."), fresh.Png, true);
         }
 
         _host.SetActivity(AgentMood.Working, call.Name switch
@@ -304,7 +384,7 @@ internal sealed class ToolDispatcher
                         return new ToolOutcome(call.Id, true,
                             "The user declined this action. Do not retry it; ask with ask_user or choose another approach.", null, true);
                     case Approval.AllowAllThisRun:
-                        AllowAll = true;
+                        _allowAllThisRun = true;
                         _log.Write("User allowed all actions for the rest of this task.");
                         break;
                 }
@@ -359,7 +439,6 @@ internal sealed class ToolDispatcher
         if (png is not null)
         {
             _log.SaveScreenshot(png);
-            _host.ShowScreenshot(png);
             if ((DescribeScreenshots || call.Name == "zoom") && text is null && Executor.LastShot is { } shot)
             {
                 text = call.Name == "zoom"
@@ -367,8 +446,43 @@ internal sealed class ToolDispatcher
                       "read the coordinates of what you want directly from the labels and use them for your next action."
                     : $"Screenshot, {shot.Width}x{shot.Height} pixels. Coordinates are pixels in this image, origin top left.";
             }
+            if (call.Name == "screenshot") text = WithMarks(text);
         }
         return new ToolOutcome(call.Id, true, text, png, false);
+    }
+
+    /// <summary>The measured aim correction of the current model (null = none needed or not measured).</summary>
+    public AimFit? Aim { get; set; }
+
+    /// <summary>Corrects the model's coordinates for its measured systematic aiming error (calibration).</summary>
+    private ToolCall WithAimCorrection(ToolCall call)
+    {
+        if (Aim is not { Applied: true } aim || Executor.LastShot is not { } shot) return call;
+        var input = new Dictionary<string, System.Text.Json.JsonElement>(call.Input);
+        var changed = false;
+        foreach (var key in new[] { "coordinate", "start_coordinate" })
+        {
+            if (!input.TryGetValue(key, out var c) || c.ValueKind != System.Text.Json.JsonValueKind.Array || c.GetArrayLength() != 2) continue;
+            var (x, y) = aim.Correct(c[0].GetDouble(), c[1].GetDouble(), shot.Width, shot.Height);
+            input[key] = System.Text.Json.JsonSerializer.SerializeToElement(new[] { (int)Math.Round(x), (int)Math.Round(y) });
+            changed = true;
+        }
+        if (input.TryGetValue("region", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.Array && r.GetArrayLength() == 4)
+        {
+            var (x0, y0) = aim.Correct(r[0].GetDouble(), r[1].GetDouble(), shot.Width, shot.Height);
+            var (x1, y1) = aim.Correct(r[2].GetDouble(), r[3].GetDouble(), shot.Width, shot.Height);
+            input["region"] = System.Text.Json.JsonSerializer.SerializeToElement(new[] { (int)x0, (int)y0, (int)Math.Ceiling(x1), (int)Math.Ceiling(y1) });
+            changed = true;
+        }
+        return changed ? call with { Input = input } : call;
+    }
+
+    /// <summary>Adds the list of numbered elements of the last screenshot to a result text (when there are any).</summary>
+    private string? WithMarks(string? text)
+    {
+        var marks = Executor.MarksNote;
+        if (marks.Length == 0) return text;
+        return string.IsNullOrEmpty(text) ? marks : text + "\n" + marks;
     }
 
     private const int ReadPartChars = 24_000;
@@ -391,7 +505,10 @@ internal sealed class ToolDispatcher
         // UI Automation can hang on a frozen app: give up after 30 seconds.
         var read = Task.Run(() => WindowReader.Read(window), ct);
         if (await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(30), ct)) != read)
+        {
+            ct.ThrowIfCancellationRequested(); // stopped by the user, not a hanging window
             throw new InvalidOperationException("The window did not answer within 30 seconds. Use screenshots instead.");
+        }
         var (lines, source) = await read;
 
         // Positions in the current screenshot, for visible controls. A screenshot is needed as reference.
@@ -572,10 +689,10 @@ internal sealed class ToolDispatcher
         {
             var shot = Executor.TakeScreenshot();
             _log.SaveScreenshot(shot.Png);
-            _host.ShowScreenshot(shot.Png);
             var text = DescribeScreenshots
                 ? $"{outcome.Text ?? "OK"}. Screenshot after the action, {shot.Width}x{shot.Height} pixels."
                 : outcome.Text;
+            text = WithMarks(text);
             return outcome with { Png = shot.Png, Text = text };
         }
         catch (Exception ex)
