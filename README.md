@@ -60,6 +60,11 @@ The Model tab shows a green **Recommended for DeskBot** box for the chosen provi
 
 Small, "lite", "mini", "nano" and most free models aim poorly; avoid them for games and precise work.
 
+Every model in the dropdowns shows three ratings of 1–3 stars (1 = least, 3 = most): **Smart** (how capable),
+**Fast** (how quick) and **Price** (how expensive; ★★★ = most expensive). They are rough estimates, not benchmarks:
+Smart and Fast come from the model family and size (Opus/Pro/Large vs. Flash/Haiku/Mini, 32B vs. 7B), Price from the
+real list price where the provider gives it (Anthropic, OpenRouter); local models and free tiers get one price star.
+
 ### Free AI
 
 DeskBot needs a model that can **see images** and **use tools**. Free options, from most private to least:

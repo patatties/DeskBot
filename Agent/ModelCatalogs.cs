@@ -7,7 +7,12 @@ using System.Text.Json.Nodes;
 namespace DeskBot.Agent;
 
 /// <summary>One entry in a "Load models" list: the id to save, and a line describing it.</summary>
-public sealed record ModelChoice(string Id, string Label);
+public sealed record ModelChoice(string Id, string Label)
+{
+    /// <summary>Rough Smart / Fast / Price stars, shown next to the model in the dropdown.</summary>
+    public ModelRating? Rating { get; init; }
+    public string RatingText => Rating?.Text ?? "";
+}
 
 /// <summary>Lists the models a provider offers, for the "Load models" buttons on the Model tab.</summary>
 internal static class ModelCatalogs
@@ -15,6 +20,15 @@ internal static class ModelCatalogs
     private const string OpenRouterModelsUrl = "https://openrouter.ai/api/v1/models?input_modalities=image&supported_parameters=tools";
 
     private static HttpClient Http => ChatCompletionsSession.Http;
+
+    /// <summary>A per-token price string (OpenRouter) as USD per million tokens; null when unknown.</summary>
+    private static decimal? PerMillion(JsonNode? perToken) =>
+        perToken?.GetValue<string>() is { } s && decimal.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var p) && p >= 0
+            ? p * 1_000_000m : null;
+
+    /// <summary>"7.6B" (Ollama) as 7.6; null when unknown.</summary>
+    private static double? Billions(string? size) =>
+        size is not null && double.TryParse(size.TrimEnd('B', 'b'), NumberStyles.Float, CultureInfo.InvariantCulture, out var b) ? b : null;
 
     /// <summary>OpenRouter models that accept images and tools (needed for desktop control), with prices per million tokens.</summary>
     public static async Task<List<ModelChoice>> OpenRouterAsync(CancellationToken ct)
@@ -27,7 +41,10 @@ internal static class ModelCatalogs
         {
             var id = m?["id"]?.GetValue<string>();
             if (string.IsNullOrEmpty(id) || id.EndsWith(":batch", StringComparison.OrdinalIgnoreCase)) continue; // batch = slow bulk jobs, not live tasks
-            list.Add(new(id, $"{id}  —  {Price(m?["pricing"]?["prompt"])} in / {Price(m?["pricing"]?["completion"])} out per M tokens"));
+            list.Add(new(id, $"{id}  —  {Price(m?["pricing"]?["prompt"])} in / {Price(m?["pricing"]?["completion"])} out per M tokens")
+            {
+                Rating = ModelRating.Estimate(id, PerMillion(m?["pricing"]?["prompt"])),
+            });
         }
         return list.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToList();
 
@@ -70,7 +87,10 @@ internal static class ModelCatalogs
             var note = caps is null ? "capabilities unknown"
                 : hasVision && hasTools ? "vision + tools ✓"
                 : "missing " + string.Join(" and ", new[] { hasVision ? null : "vision", hasTools ? null : "tools" }.OfType<string>()) + " — won't work";
-            list.Add((new(name, $"{name}{(size is null ? "" : $"  ({size})")}  —  {note}"), hasVision && hasTools));
+            list.Add((new(name, $"{name}{(size is null ? "" : $"  ({size})")}  —  {note}")
+            {
+                Rating = ModelRating.Estimate(name, free: true, parameterBillions: Billions(size)),
+            }, hasVision && hasTools));
         }
         return list.OrderByDescending(x => x.Suitable)
                    .ThenBy(x => x.Choice.Id, StringComparer.OrdinalIgnoreCase)
@@ -134,7 +154,7 @@ internal static class ModelCatalogs
                 var name = m?["name"]?.GetValue<string>();
                 var note = vision switch { true => "  —  accepts images ✓", false => "  —  text only, won't work", _ => "" };
                 var label = id + (name is not null && name != id && !name.StartsWith("models/") ? $"  ({name})" : "") + note;
-                list.Add((new(id, label), vision switch { true => 0, null => 1, false => 2 }));
+                list.Add((new(id, label) { Rating = ModelRating.Estimate(id, free: presetId != "other") }, vision switch { true => 0, null => 1, false => 2 }));
             }
             return list.OrderBy(x => x.Rank).ThenBy(x => x.Choice.Id, StringComparer.OrdinalIgnoreCase).Select(x => x.Choice).ToList();
         }
@@ -163,7 +183,7 @@ internal static class ModelCatalogs
                 var name = m?["name"]?.GetValue<string>();
                 var owner = m?["owned_by"]?.GetValue<string>();
                 var label = id + (name is not null && name != id ? $"  ({name})" : "") + (owner is null ? "" : $"  —  via {owner}");
-                list.Add(new(id, label));
+                list.Add(new(id, label) { Rating = ModelRating.Estimate(id) });
             }
             return list.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToList();
         }

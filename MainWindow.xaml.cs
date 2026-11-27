@@ -1008,6 +1008,12 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             if ((string)item.Tag == _config.Provider) ProviderBox.SelectedItem = item;
         if (ProviderBox.SelectedItem is null) ProviderBox.SelectedIndex = 0;
 
+        if (ModelBox.Items.Count == 0)
+        {
+            // Claude models with their stars; the price stars come from the list price.
+            foreach (var id in new[] { "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5" })
+                ModelBox.Items.Add(new ModelChoice(id, id) { Rating = ModelRating.Estimate(id, AnthropicPricing.InputPrice(id)) });
+        }
         ModelBox.Text = _config.Model;
         SelectComboText(EffortBox, _config.Effort);
         KeyBox.Password = "";
@@ -1251,10 +1257,10 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             var current = OpenRouterModelBox.Text;
             _openRouterLabels.Clear();
             OpenRouterModelBox.Items.Clear();
-            foreach (var (id, label) in models)
+            foreach (var model in models)
             {
-                _openRouterLabels[id] = label;
-                OpenRouterModelBox.Items.Add(id);
+                _openRouterLabels[model.Id] = model.Label;
+                OpenRouterModelBox.Items.Add(model); // shown with its Smart / Fast / Price stars
             }
             OpenRouterModelBox.Text = current;
             OpenRouterModelInfo.Text = freeOnly
@@ -1273,7 +1279,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
 
     private void OpenRouterModelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (OpenRouterModelBox.SelectedItem is string id && _openRouterLabels.TryGetValue(id, out var label))
+        if (OpenRouterModelBox.SelectedItem is ModelChoice { Id: var id } && _openRouterLabels.TryGetValue(id, out var label))
             OpenRouterModelInfo.Text = label;
     }
 
@@ -1366,10 +1372,10 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             var current = ServerModelBox.Text;
             _serverLabels.Clear();
             ServerModelBox.Items.Clear();
-            foreach (var (id, label) in models)
+            foreach (var model in models)
             {
-                _serverLabels[id] = label;
-                ServerModelBox.Items.Add(id);
+                _serverLabels[model.Id] = model.Label;
+                ServerModelBox.Items.Add(model); // shown with its Smart / Fast / Price stars
             }
             ServerModelBox.Text = current;
             ServerModelInfo.Text = models.Count == 0
@@ -1388,7 +1394,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
 
     private void ServerModelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ServerModelBox.SelectedItem is string id && _serverLabels.TryGetValue(id, out var label))
+        if (ServerModelBox.SelectedItem is ModelChoice { Id: var id } && _serverLabels.TryGetValue(id, out var label))
             ServerModelInfo.Text = label;
     }
 

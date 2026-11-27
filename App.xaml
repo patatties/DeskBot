@@ -17,5 +17,19 @@
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,2,0,6" />
         </Style>
+        <!-- A model in a dropdown: its id, and below it the Smart / Fast / Price stars. -->
+        <DataTemplate x:Key="ModelChoiceTemplate">
+            <StackPanel Margin="0,1,0,2">
+                <TextBlock Text="{Binding Id}" />
+                <TextBlock Text="{Binding RatingText}" FontSize="11" Foreground="#A06A00" />
+            </StackPanel>
+        </DataTemplate>
+        <!-- Editable model dropdowns: the box shows the id; the list shows the stars too. -->
+        <Style x:Key="ModelBoxStyle" TargetType="ComboBox">
+            <Setter Property="IsEditable" Value="True" />
+            <Setter Property="ItemTemplate" Value="{StaticResource ModelChoiceTemplate}" />
+            <Setter Property="TextSearch.TextPath" Value="Id" />
+            <Setter Property="MaxDropDownHeight" Value="420" />
+        </Style>
     </Application.Resources>
 </Application>

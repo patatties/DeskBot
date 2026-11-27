@@ -122,6 +122,9 @@ public static class AnthropicPricing
         return (input * p.Input + cacheRead * p.Input * 0.1m + cacheWrite * p.Input * 1.25m + output * p.Output) / perMillion;
     }
 
+    /// <summary>List price per million input tokens (USD), for the price stars on the Model tab.</summary>
+    public static decimal? InputPrice(string model) => PriceFor(model)?.Input;
+
     private static (decimal Input, decimal Output)? PriceFor(string model)
     {
         if (Prices.TryGetValue(model, out var exact)) return exact;

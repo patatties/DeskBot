@@ -161,7 +161,7 @@
                             <GroupBox Header="Model">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
-                                        <ComboBox x:Name="OpenRouterModelBox" IsEditable="True" Width="420"
+                                        <ComboBox x:Name="OpenRouterModelBox" Style="{StaticResource ModelBoxStyle}" Width="420"
                                                   SelectionChanged="OpenRouterModelBox_SelectionChanged" />
                                         <Button x:Name="LoadModelsButton" Content="Load models" Click="LoadModels_Click" Margin="8,0,0,0" />
                                     </StackPanel>
@@ -214,7 +214,7 @@
                             <GroupBox Header="Model">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
-                                        <ComboBox x:Name="ServerModelBox" IsEditable="True" Width="420"
+                                        <ComboBox x:Name="ServerModelBox" Style="{StaticResource ModelBoxStyle}" Width="420"
                                                   SelectionChanged="ServerModelBox_SelectionChanged" />
                                         <Button x:Name="LoadServerModelsButton" Content="Load models" Click="LoadServerModels_Click" Margin="8,0,0,0" />
                                     </StackPanel>
@@ -248,14 +248,10 @@
                         <StackPanel x:Name="AnthropicPanel">
                         <GroupBox Header="Model">
                             <StackPanel>
-                                <ComboBox x:Name="ModelBox" IsEditable="True" Width="300" HorizontalAlignment="Left">
-                                    <ComboBoxItem Content="claude-opus-5-5" />
-                                    <ComboBoxItem Content="claude-sonnet-5-5" />
-                                    <ComboBoxItem Content="claude-haiku-5-5" />
-                                    <ComboBoxItem Content="claude-fable-5-2" />
-                                </ComboBox>
+                                <ComboBox x:Name="ModelBox" Style="{StaticResource ModelBoxStyle}" Width="300" HorizontalAlignment="Left" />
+                                <TextBlock Style="{StaticResource Hint}" Text="Stars are rough estimates: Smart and Fast from the model family, Price from the list price (Price ★★★ = most expensive)." />
                                 <TextBlock Style="{StaticResource Hint}"
-                                           Text="claude-opus-5-5 is recommended. Sonnet is faster and cheaper; Fable is the most capable and most expensive. You can also type another model ID." />
+                                           Text="See the green box above for advice. You can also type another model ID." />
                                 <TextBlock Text="Effort" Margin="0,6,0,2" />
                                 <ComboBox x:Name="EffortBox" Width="140" HorizontalAlignment="Left">
                                     <ComboBoxItem Content="low" />
