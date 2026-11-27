@@ -115,6 +115,34 @@ public sealed class BotHome
         catch (IOException) { /* not important enough to bother the user */ }
     }
 
+    private string ResumePath => Path.Combine(Root, "runtime", "resume-task.txt");
+
+    /// <summary>Remembers a task to continue after DeskBot restarts (for an update).</summary>
+    public void SaveResume(string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ResumePath)!);
+        File.WriteAllText(ResumePath, text, new UTF8Encoding(false));
+    }
+
+    /// <summary>The task to continue after a restart, if one was saved in the last 30 minutes. Removes it.</summary>
+    public string? TakeResume()
+    {
+        try
+        {
+            if (!File.Exists(ResumePath)) return null;
+            var fresh = DateTime.Now - File.GetLastWriteTime(ResumePath) < TimeSpan.FromMinutes(30);
+            var text = File.ReadAllText(ResumePath);
+            File.Delete(ResumePath);
+            return fresh && text.Trim().Length > 0 ? text : null;
+        }
+        catch (IOException) { return null; }
+    }
+
+    public void DiscardResume()
+    {
+        try { File.Delete(ResumePath); } catch (IOException) { }
+    }
+
     /// <summary>Deletes all saved screenshots in the logs. Returns how many were deleted.</summary>
     public int DeleteScreenshots()
     {

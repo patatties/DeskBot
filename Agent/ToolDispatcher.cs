@@ -13,7 +13,8 @@ internal sealed class ToolDispatcher
     private readonly IAgentHost _host;
     private readonly RunLog _log;
     private readonly BotTools _tools;
-    private readonly bool _describeScreenshots;
+    /// <summary>Add the pixel size as text to screenshot results (for non-Claude models; changes when a fallback takes over).</summary>
+    public bool DescribeScreenshots { get; set; }
     private readonly PauseGate _pause;
     private readonly Guidance _guidance;
     private DateTime _resumedAtUtc = DateTime.MinValue;
@@ -31,7 +32,7 @@ internal sealed class ToolDispatcher
         _log = log;
         Executor = executor;
         _tools = tools;
-        _describeScreenshots = describeScreenshots;
+        DescribeScreenshots = describeScreenshots;
         _pause = pause;
         AllowAll = config.SafetyMode == SafetyMode.Autonomous;
     }
@@ -310,7 +311,7 @@ internal sealed class ToolDispatcher
         {
             _log.SaveScreenshot(png);
             _host.ShowScreenshot(png);
-            if (_describeScreenshots && text is null && Executor.LastShot is { } shot)
+            if (DescribeScreenshots && text is null && Executor.LastShot is { } shot)
             {
                 text = call.Name == "zoom"
                     ? $"Zoomed view. Coordinates still refer to the full {shot.Width}x{shot.Height} screenshot."
@@ -523,7 +524,7 @@ internal sealed class ToolDispatcher
             var shot = Executor.TakeScreenshot();
             _log.SaveScreenshot(shot.Png);
             _host.ShowScreenshot(shot.Png);
-            var text = _describeScreenshots
+            var text = DescribeScreenshots
                 ? $"{outcome.Text ?? "OK"}. Screenshot after the action, {shot.Width}x{shot.Height} pixels."
                 : outcome.Text;
             return outcome with { Png = shot.Png, Text = text };

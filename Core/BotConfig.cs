@@ -39,6 +39,14 @@ public sealed class BotConfig
     /// <summary>Model id as listed by Open WebUI.</summary>
     public string OpenWebUiModel { get; set; } = "";
 
+    /// <summary>
+    /// Provider that takes over when the main one fails during a task (anthropic | openrouter | ollama | openwebui;
+    /// empty = no fallback). It uses the key/address saved for it on the Model tab.
+    /// </summary>
+    public string FallbackProvider { get; set; } = "";
+    /// <summary>Model for the fallback; empty = the model saved for that provider.</summary>
+    public string FallbackModel { get; set; } = "";
+
     /// <summary>At every start, check GitHub for a newer release and install it first.</summary>
     public bool AutoUpdate { get; set; } = true;
     /// <summary>GitHub repository ("owner/name") whose releases hold new DeskBot versions.</summary>
@@ -179,6 +187,8 @@ public sealed class BotConfig
         if (string.IsNullOrWhiteSpace(Provider)) Provider = "anthropic";
         OpenRouterModel ??= "";
         OllamaModel ??= "";
+        FallbackProvider = (FallbackProvider ?? "").Trim();
+        FallbackModel = (FallbackModel ?? "").Trim();
         UpdateRepo = string.IsNullOrWhiteSpace(UpdateRepo) ? DefaultUpdateRepo : UpdateRepo.Trim().Trim('/');
         OpenWebUiModel ??= "";
         OllamaUrl = CleanUrl(OllamaUrl, DefaultOllamaUrl);

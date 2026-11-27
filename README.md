@@ -29,6 +29,11 @@ tools (via MCP). Codex and Claude Code get no shell or file tools of their own f
 Approvals, blocked programs, the stop hotkey, memory, skills and logs work the same for every provider.
 Screenshots use a lot of your subscription allowance, so long tasks can reach the limit quickly.
 
+**Fallback model** (Model tab): when the main model fails during a task (outage, rate limit, no credit, server down),
+a second provider/model takes over. Conversations can't move between providers, so the fallback starts fresh with the
+task, a list of what was already done and a new screenshot, and continues from there. It uses the key or address
+saved on the Model tab for that provider. Anthropic, OpenRouter, Ollama and Open WebUI can be a fallback.
+
 **Emergency stop:** press **Ctrl+Alt+Escape** at any time (changeable in Settings), or use the tray icon.
 While DeskBot is in control, a red banner is shown at the top of the screen.
 
@@ -99,11 +104,13 @@ At every start DeskBot checks the latest release of `patatties/DeskBot` on GitHu
 newer, DeskBot downloads it, checks its SHA-256 against the published `SHA256SUMS.txt`, swaps the exe and restarts
 itself, before the main window opens. The `.bot` folder is not touched. Without internet or on any error the current
 version simply starts; details are in `.bot\logs\updates.log`. Settings → Updates has the on/off switch, the
-repository, a **Check now** button and the token below.
+repository, a **Check now** button and an optional GitHub token (only needed for a private fork).
 
-While the repository is private, GitHub only shows its releases to a logged-in account: enter a fine-grained token
-with read-only **Contents** access to this one repository under Settings → Updates. Once the repository is public,
-no token is needed.
+While DeskBot runs it also looks for updates every 4 hours. The button at the bottom right of the window then reads
+**Update to vX**. Clicking it installs the update in place and restarts DeskBot. When a task is running, it stops after
+its current action, DeskBot updates and restarts, and the task continues by itself: the new version gets the task plus
+a list of what was already done, takes a fresh look at the screen and goes on from there. If the update fails, the
+task continues right away in the current version.
 
 ### Web browser
 

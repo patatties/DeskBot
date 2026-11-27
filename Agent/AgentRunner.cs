@@ -106,6 +106,8 @@ public sealed class AgentRunner
     {
         var log = new RunLog(_home, task, _config.EffectiveSaveScreenshots);
         log.Line += line => Log?.Invoke(line);
+        log.Line += Remember;
+        lock (_recent) _recent.Clear();
         log.Write($"Task: {task}");
         log.Write($"Provider: {Providers.Label(_config.Provider)}, model: {Providers.ModelOf(_config)}, safety: {_config.SafetyMode}");
         _task = task;
@@ -168,62 +170,116 @@ public sealed class AgentRunner
         var system = PromptBuilder.Build(_home, _config, out var warnings);
         foreach (var w in warnings) log.Write($"Warning: {w}");
 
-        var isClaudeApi = _config.Provider == Providers.Anthropic;
         var executor = new ComputerExecutor(_config);
-        var dispatcher = new ToolDispatcher(_config, _host, log, executor, new BotTools(_home), describeScreenshots: !isClaudeApi,
-                                            _pause, _guidance);
+        var dispatcher = new ToolDispatcher(_config, _host, log, executor, new BotTools(_home),
+                                            describeScreenshots: _config.Provider != Providers.Anthropic, _pause, _guidance);
         _dispatcher = dispatcher;
         var first = executor.TakeScreenshot();
         _host.ShowScreenshot(first.Png);
         var taskMessage = PromptBuilder.TaskMessage(task, first, ScreenCount);
 
-        switch (_config.Provider)
+        try
         {
-            case Providers.Anthropic:
-            {
-                var key = _secrets.GetAnthropicKey()
-                          ?? throw new InvalidOperationException("No Anthropic API key. Enter it on the Model tab.");
-                var session = new ClaudeSession(key, _config.Model, _config.Effort, system, BotTools.Definitions(_config.AllowLearning, ScreenCount));
-                _session = session;
-                return await ApiLoopAsync(session, task, taskMessage, dispatcher, log, ct);
-            }
-            case Providers.OpenRouter:
-            {
-                var key = _secrets.Get(SecretStore.OpenRouterKey)
-                          ?? throw new InvalidOperationException("No OpenRouter API key. Enter it on the Model tab.");
-                if (string.IsNullOrWhiteSpace(_config.OpenRouterModel))
-                    throw new InvalidOperationException("Choose an OpenRouter model on the Model tab.");
-                return await ChatLoopAsync(ChatEndpoint.OpenRouter(key), _config.OpenRouterModel);
-            }
-            case Providers.Ollama:
-            {
-                if (string.IsNullOrWhiteSpace(_config.OllamaModel))
-                    throw new InvalidOperationException("Choose an Ollama model on the Model tab.");
-                return await ChatLoopAsync(ChatEndpoint.Ollama(_config.OllamaUrl), _config.OllamaModel);
-            }
-            case Providers.OpenWebUi:
-            {
-                var key = _secrets.Get(SecretStore.OpenWebUiKey)
-                          ?? throw new InvalidOperationException("No Open WebUI API key. Enter it on the Model tab.");
-                if (string.IsNullOrWhiteSpace(_config.OpenWebUiModel))
-                    throw new InvalidOperationException("Choose an Open WebUI model on the Model tab.");
-                return await ChatLoopAsync(ChatEndpoint.OpenWebUi(_config.OpenWebUiUrl, key), _config.OpenWebUiModel);
-            }
-            case Providers.Codex:
-            case Providers.ClaudeCode:
+            if (Providers.IsSubscription(_config.Provider))
                 return await CliRunAsync(system, taskMessage, dispatcher, log, ct);
-            default:
-                throw new InvalidOperationException($"Unknown provider '{_config.Provider}'. Choose one on the Model tab.");
-        }
-
-        // OpenRouter, Ollama and Open WebUI all speak the OpenAI Chat Completions API.
-        Task<string> ChatLoopAsync(ChatEndpoint endpoint, string model)
-        {
-            var session = new ChatCompletionsSession(endpoint, model.Trim(), system, GenericTools.All(_config.AllowLearning, ScreenCount));
+            var session = CreateSession(_config.Provider, null, system);
             _session = session;
-            return ApiLoopAsync(session, task, taskMessage, dispatcher, log, ct);
+            return await ApiLoopAsync(session, task, taskMessage, dispatcher, log, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested &&
+                                   FallbackFor(_config.Provider, Providers.ModelOf(_config)) is { } fallback)
+        {
+            // The main model failed (outage, rate limit, credit, missing key…): hand the task to the fallback.
+            // Conversations can't move between providers, so the fallback starts fresh with a summary of the progress.
+            var (provider, model) = fallback;
+            log.Write($"{Providers.Label(_config.Provider)} failed: {ex.Message}");
+            log.Write($"Switching to the fallback model: {Providers.Label(provider)}, {model}.");
+            _host.SetNarration($"The main model failed, so the fallback model ({model}) takes over.");
+            var session = CreateSession(provider, model, system);
+            _session = session;
+            dispatcher.DescribeScreenshots = provider != Providers.Anthropic;
+            var shot = executor.TakeScreenshot();
+            _host.ShowScreenshot(shot.Png);
+            var handoff = $"{task}\n\nNote: you are taking over this task from another AI model, which stopped with an error " +
+                          $"({ex.Message}).{ProgressNote()}\nTake a fresh look at the screen, check what is already done, " +
+                          "and continue from there. Do not redo finished steps.";
+            return await ApiLoopAsync(session, task, PromptBuilder.TaskMessage(handoff, shot, ScreenCount), dispatcher, log, ct);
         }
     }
+
+    /// <summary>The fallback provider and model, or null when none is set or it is the same as the main model.</summary>
+    private (string Provider, string Model)? FallbackFor(string provider, string model)
+    {
+        var fp = _config.FallbackProvider;
+        if (string.IsNullOrWhiteSpace(fp) || Providers.IsSubscription(fp)) return null;
+        var fm = string.IsNullOrWhiteSpace(_config.FallbackModel) ? SavedModel(fp) : _config.FallbackModel.Trim();
+        if (string.IsNullOrWhiteSpace(fm)) return null;
+        if (fp == provider && fm.Equals(model, StringComparison.OrdinalIgnoreCase)) return null;
+        return (fp, fm);
+    }
+
+    /// <summary>The model saved on the Model tab for a provider.</summary>
+    private string SavedModel(string provider) => provider switch
+    {
+        Providers.Anthropic => _config.Model,
+        Providers.OpenRouter => _config.OpenRouterModel,
+        Providers.Ollama => _config.OllamaModel,
+        Providers.OpenWebUi => _config.OpenWebUiModel,
+        _ => "",
+    };
+
+    /// <summary>A conversation with an API provider, using its key/address from the Model tab.</summary>
+    /// <param name="model">The model to use; null = the one saved for that provider.</param>
+    private IModelSession CreateSession(string provider, string? model, string system)
+    {
+        model = string.IsNullOrWhiteSpace(model) ? SavedModel(provider).Trim() : model.Trim();
+        if (model.Length == 0) throw new InvalidOperationException($"Choose a {Providers.Label(provider)} model on the Model tab.");
+        var tools = GenericTools.All(_config.AllowLearning, ScreenCount);
+        return provider switch
+        {
+            Providers.Anthropic => new ClaudeSession(
+                _secrets.GetAnthropicKey() ?? throw new InvalidOperationException("No Anthropic API key. Enter it on the Model tab."),
+                model, _config.Effort, system, BotTools.Definitions(_config.AllowLearning, ScreenCount)),
+            Providers.OpenRouter => new ChatCompletionsSession(ChatEndpoint.OpenRouter(
+                _secrets.Get(SecretStore.OpenRouterKey) ?? throw new InvalidOperationException("No OpenRouter API key. Enter it on the Model tab.")),
+                model, system, tools),
+            Providers.Ollama => new ChatCompletionsSession(ChatEndpoint.Ollama(_config.OllamaUrl), model, system, tools),
+            Providers.OpenWebUi => new ChatCompletionsSession(ChatEndpoint.OpenWebUi(_config.OpenWebUiUrl,
+                _secrets.Get(SecretStore.OpenWebUiKey) ?? throw new InvalidOperationException("No Open WebUI API key. Enter it on the Model tab.")),
+                model, system, tools),
+            _ => throw new InvalidOperationException($"Unknown provider '{provider}'. Choose one on the Model tab."),
+        };
+    }
+
+    // The most recent actions and progress notes of this task, for handing it over (fallback model, after an update).
+    private readonly Queue<string> _recent = new();
+
+    private void Remember(string line)
+    {
+        var text = line.Length > 10 ? line[10..] : line; // strip "HH:mm:ss  "
+        if (!text.StartsWith("> ", StringComparison.Ordinal) && !text.StartsWith("Model", StringComparison.Ordinal)) return;
+        lock (_recent)
+        {
+            _recent.Enqueue(text.Length > 300 ? text[..300] + "…" : text);
+            while (_recent.Count > 25) _recent.Dequeue();
+        }
+    }
+
+    private string ProgressNote()
+    {
+        lock (_recent)
+        {
+            return _recent.Count == 0 ? "" : "\nWhat was done so far (most recent last):\n- " + string.Join("\n- ", _recent);
+        }
+    }
+
+    /// <summary>
+    /// The text to start this task again after DeskBot restarted (e.g. for an update): the task plus what was
+    /// already done. Null when there is no task.
+    /// </summary>
+    public string? ResumeText() => _task is null ? null
+        : $"{_task}\n\nThis task was interrupted because DeskBot was updated and restarted.{ProgressNote()}\n" +
+          "Take a fresh look at the screen, check what is already done, and continue where you left off. Do not redo finished steps.";
 
     /// <summary>DeskBot's own agent loop for API providers.</summary>
     /// <param name="taskMessage">The first message; null when continuing an existing conversation.</param>

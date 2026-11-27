@@ -100,6 +100,133 @@ public partial class MainWindow : Window, IAgentHost
             if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control) { Start_Click(this, new RoutedEventArgs()); e.Handled = true; }
         };
         Closing += MainWindow_Closing;
+
+        // A task that was interrupted by an update continues by itself once DeskBot has started.
+        if (home.TakeResume() is { } resume)
+        {
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            timer.Tick += (_, _) => { timer.Stop(); ResumeAfterUpdate(resume); };
+            timer.Start();
+        }
+
+        // Look for updates now and then, and show them on the Update button.
+        _updateTimer.Tick += async (_, _) => await LookForUpdateAsync(quiet: true);
+        _updateTimer.Start();
+        Dispatcher.BeginInvoke(async () => await LookForUpdateAsync(quiet: true), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    // ------------------------------------------------------------------ Updates
+
+    private readonly System.Windows.Threading.DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(4) };
+    private UpdateInfo? _availableUpdate;
+    private bool _updating;
+
+    /// <summary>Checks GitHub; shows "Update to vX" on the button when there is one. Returns it, or null.</summary>
+    private async Task<UpdateInfo?> LookForUpdateAsync(bool quiet)
+    {
+        if (_updating) return null;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var token = _secrets.Get(SecretStore.GitHubToken);
+            var update = await Task.Run(() => Updater.CheckAsync(_config.UpdateRepo, token, cts.Token));
+            if (update is not null && update.Tag != _availableUpdate?.Tag)
+            {
+                _tray.Notify("DeskBot update available", $"Version {update.Tag} is ready. Click 'Update' at the bottom of the DeskBot window.");
+            }
+            _availableUpdate = update;
+            UpdateButton.Content = update is null ? "Check for updates" : $"⬆  Update to {update.Tag}";
+            UpdateButton.FontWeight = update is null ? FontWeights.Normal : FontWeights.SemiBold;
+            UpdateButton.Background = update is null ? System.Windows.SystemColors.ControlBrush
+                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xF8, 0xEE));
+            return update;
+        }
+        catch (Exception ex)
+        {
+            if (!quiet) StatusText.Text = $"Could not check for updates: {ex.Message}";
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The Update button: installs the new version in place and restarts. A running task is stopped after its
+    /// current action and continues by itself after the restart.
+    /// </summary>
+    private async void UpdateNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        UpdateButton.IsEnabled = false;
+        try
+        {
+            StatusText.Text = "Checking for updates…";
+            var update = await LookForUpdateAsync(quiet: false);
+            if (update is null)
+            {
+                if (!StatusText.Text.StartsWith("Could not", StringComparison.Ordinal))
+                    StatusText.Text = $"DeskBot {Updater.CurrentVersion} is the newest version.";
+                return;
+            }
+
+            var running = _runCts is not null;
+            var question = running
+                ? $"Install DeskBot {update.Tag} now?\n\nThe running task stops after its current action. DeskBot then updates, " +
+                  "restarts and continues the task where it was."
+                : $"Install DeskBot {update.Tag} now (you have {Updater.CurrentVersion})?\n\nDeskBot restarts by itself.";
+            if (MessageBox.Show(question + " Your settings, keys and memory stay as they are.", "DeskBot update",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            _updating = true;
+            string? resume = null;
+            if (running)
+            {
+                resume = _runner?.ResumeText();
+                StatusText.Text = "Stopping the task for the update…";
+                StopRun();
+                for (var waited = 0; _runCts is not null && waited < 600; waited++) await Task.Delay(100);
+                if (_runCts is not null) throw new InvalidOperationException("The task did not stop in time; try again.");
+            }
+            if (resume is not null) _home.SaveResume(resume);
+
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+                var progress = new Progress<string>(s => StatusText.Text = s);
+                var token = _secrets.Get(SecretStore.GitHubToken);
+                await Task.Run(() => Updater.InstallAsync(update, token, progress, [], cts.Token));
+            }
+            catch
+            {
+                // Not updated: continue the task here instead of after a restart.
+                _home.DiscardResume();
+                if (resume is not null) ResumeAfterUpdate(resume, failed: true);
+                throw;
+            }
+            Shutdown(); // the new version is starting and waits for this one to exit
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Update failed: {ex.Message}";
+            MessageBox.Show($"The update could not be installed:\n\n{ex.Message}", "DeskBot update", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _updating = false;
+            UpdateButton.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Starts the task again that was interrupted by an update.</summary>
+    private async void ResumeAfterUpdate(string resumeText, bool failed = false)
+    {
+        if (_runCts is not null) return;
+        AddLog($"{DateTime.Now:HH:mm:ss}  ——— {(failed ? "The update failed" : $"Updated to DeskBot {Updater.CurrentVersion}")}; continuing the interrupted task.");
+        StatusText.Text = failed ? "Update failed; continuing the task." : $"Updated to {Updater.CurrentVersion}. Continuing the interrupted task…";
+        if (!CanStart()) return;
+        var runner = new AgentRunner(_home, _config, _secrets, this, _usage, _pause, _guidance);
+        runner.Log += line => Dispatcher.BeginInvoke(() => AddLog(line));
+        runner.CostChanged += (cost, known) => Dispatcher.BeginInvoke(() => ShowCosts(cost, known));
+        _runner = runner;
+        await RunAgentAsync("Continuing the task after the update", ct => runner.RunAsync(resumeText, ct));
     }
 
     // ------------------------------------------------------------------ Run
@@ -503,6 +630,11 @@ public partial class MainWindow : Window, IAgentHost
                 ? "No key saved; using the ANTHROPIC_API_KEY environment variable."
                 : "No key saved yet.";
 
+        foreach (ComboBoxItem item in FallbackProviderBox.Items)
+            if ((string)item.Tag == _config.FallbackProvider) FallbackProviderBox.SelectedItem = item;
+        if (FallbackProviderBox.SelectedItem is null) FallbackProviderBox.SelectedIndex = 0;
+        FallbackModelBox.Text = _config.FallbackModel;
+
         OpenRouterModelBox.Text = _config.OpenRouterModel;
         OpenRouterKeyBox.Password = "";
         OpenRouterKeyStatus.Text = _secrets.Has(SecretStore.OpenRouterKey) ? "A key is saved." : "No key saved yet.";
@@ -623,6 +755,8 @@ public partial class MainWindow : Window, IAgentHost
         (_config.ClaudeCodeModel, _config.ClaudeCodePath) = Trimmed(_cliEdits[Providers.ClaudeCode]);
         (_config.OllamaUrl, _config.OllamaModel) = Trimmed(_serverEdits[Providers.Ollama]);
         (_config.OpenWebUiUrl, _config.OpenWebUiModel) = Trimmed(_serverEdits[Providers.OpenWebUi]);
+        _config.FallbackProvider = (FallbackProviderBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        _config.FallbackModel = FallbackModelBox.Text.Trim();
         _config.Save(_home);
 
         if (KeyBox.Password.Trim().Length > 0) _secrets.Set(SecretStore.AnthropicKey, KeyBox.Password);
