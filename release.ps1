@@ -15,8 +15,12 @@ if (-not $version) { throw "No <Version> found in DeskBot.csproj." }
 $tag = "v$version"
 
 if (git status --porcelain) { throw "There are uncommitted changes. Commit them first, so the release matches the code." }
+# "release not found" is the normal answer here; in Windows PowerShell its error output must not stop the script.
+$ErrorActionPreference = "Continue"
 & $gh release view $tag *> $null
-if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists. Raise <Version> in DeskBot.csproj first." }
+$exists = $LASTEXITCODE -eq 0
+$ErrorActionPreference = "Stop"
+if ($exists) { throw "Release $tag already exists. Raise <Version> in DeskBot.csproj first." }
 
 cmd /c build.cmd
 if ($LASTEXITCODE -ne 0) { throw "Build failed." }
