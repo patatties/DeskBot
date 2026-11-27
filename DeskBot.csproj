@@ -18,7 +18,7 @@
     <ApplicationIcon>Assets\deskbot.ico</ApplicationIcon>
     <!-- Own Main: DeskBot.exe also runs as the MCP bridge for Codex / Claude Code (see Program.cs). -->
     <StartupObject>DeskBot.Program</StartupObject>
-    <Version>0.8.2</Version>
+    <Version>0.9.0</Version>
     <Product>DeskBot</Product>
     <Copyright>Copyright 2026 patatties. Licensed under the Apache License 2.0.</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

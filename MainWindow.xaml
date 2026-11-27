@@ -161,14 +161,11 @@
                             <GroupBox Header="Model">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
-                                        <ComboBox x:Name="OpenRouterModelBox" Style="{StaticResource ModelBoxStyle}" Width="420"
-                                                  SelectionChanged="OpenRouterModelBox_SelectionChanged" />
-                                        <Button x:Name="LoadModelsButton" Content="Load models" Click="LoadModels_Click" Margin="8,0,0,0" />
+                                        <TextBox x:Name="OpenRouterModelBox" Width="420" VerticalContentAlignment="Center" />
+                                        <Button x:Name="LoadModelsButton" Content="Choose model…" Click="LoadModels_Click" Margin="8,0,0,0" />
                                     </StackPanel>
-                                    <CheckBox x:Name="OpenRouterFreeOnly" Content="Free models only (limited to about 50 requests a day; more with credit)" Margin="0,6,0,0"
-                                              ToolTip="OpenRouter's ':free' models cost nothing but have low daily limits, and their providers may log or train on what you send." />
                                     <TextBlock x:Name="OpenRouterModelInfo" Style="{StaticResource Hint}"
-                                               Text="Click 'Load models' to list the models that can see images and use tools (needed to control the desktop)." />
+                                               Text="Click 'Choose model…' to see the models that can see images and use tools, with stars to sort and filter on (also 'Free only'). Free models have low daily limits (about 50 requests a day) and may log what you send." />
                                     <TextBlock Style="{StaticResource Hint}"
                                                Text="Tip: strong vision models (Claude, GPT, Gemini) click most accurately. Small or free models often miss." />
                                 </StackPanel>
@@ -214,9 +211,8 @@
                             <GroupBox Header="Model">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
-                                        <ComboBox x:Name="ServerModelBox" Style="{StaticResource ModelBoxStyle}" Width="420"
-                                                  SelectionChanged="ServerModelBox_SelectionChanged" />
-                                        <Button x:Name="LoadServerModelsButton" Content="Load models" Click="LoadServerModels_Click" Margin="8,0,0,0" />
+                                        <TextBox x:Name="ServerModelBox" Width="420" VerticalContentAlignment="Center" />
+                                        <Button x:Name="LoadServerModelsButton" Content="Choose model…" Click="LoadServerModels_Click" Margin="8,0,0,0" />
                                     </StackPanel>
                                     <TextBlock x:Name="ServerModelInfo" Style="{StaticResource Hint}" />
                                     <TextBlock x:Name="ServerModelHint" Style="{StaticResource Hint}" />
@@ -248,8 +244,11 @@
                         <StackPanel x:Name="AnthropicPanel">
                         <GroupBox Header="Model">
                             <StackPanel>
-                                <ComboBox x:Name="ModelBox" Style="{StaticResource ModelBoxStyle}" Width="300" HorizontalAlignment="Left" />
-                                <TextBlock Style="{StaticResource Hint}" Text="Stars are rough estimates: Smart and Fast from the model family, Price from the list price (Price ★★★ = most expensive)." />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox x:Name="ModelBox" Width="300" VerticalContentAlignment="Center" />
+                                    <Button Content="Choose model…" Click="ChooseClaudeModel_Click" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Text="Choose model… shows the Claude models with stars for Smart, Fast and Price (more stars is better; Price ★★★ = cheapest)." />
                                 <TextBlock Style="{StaticResource Hint}"
                                            Text="See the green box above for advice. You can also type another model ID." />
                                 <TextBlock Text="Effort" Margin="0,6,0,2" />

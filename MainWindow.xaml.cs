@@ -957,8 +957,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         if (!IsInitialized || _loadingModelTab || SelectedProvider != Providers.Compat) return;
         var preset = CompatPresets.Get(SelectedCompatPreset);
         ServerUrlBox.Text = preset.BaseUrl;
-        ServerModelBox.Items.Clear();
-        _serverLabels.Clear();
+        _serverModels = null; // another service: load its own models
         ServerModelBox.Text = "";
         ServerKeyBox.Password = "";
         ShowCompatHints();
@@ -1008,12 +1007,6 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             if ((string)item.Tag == _config.Provider) ProviderBox.SelectedItem = item;
         if (ProviderBox.SelectedItem is null) ProviderBox.SelectedIndex = 0;
 
-        if (ModelBox.Items.Count == 0)
-        {
-            // Claude models with their stars; the price stars come from the list price.
-            foreach (var id in new[] { "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5" })
-                ModelBox.Items.Add(new ModelChoice(id, id) { Rating = ModelRating.Estimate(id, AnthropicPricing.InputPrice(id)) });
-        }
         ModelBox.Text = _config.Model;
         SelectComboText(EffortBox, _config.Effort);
         KeyBox.Password = "";
@@ -1110,12 +1103,11 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             ServerKeyGroup.Header = isCompat ? "API key" : "Open WebUI API key";
             ServerKeyGroup.Visibility = isOllama ? Visibility.Collapsed : Visibility.Visible;
             if (!isOllama) ShowServerKeyStatus(p);
-            ServerModelBox.Items.Clear();
-            _serverLabels.Clear();
+            _serverModels = null; // another server or service: load its own models
             ServerModelBox.Text = model;
             ServerModelInfo.Text = isOllama
-                ? "Click 'Load models' to list the installed models and see which can see images and use tools."
-                : "Click 'Load models' to list the models available to your key.";
+                ? "Click 'Choose model…' to see the installed models, which can see images and use tools, and their stars."
+                : "Click 'Choose model…' to see the models available to your key, with stars to sort and filter on.";
             ServerModelHint.Text = isOllama
                 ? "Install a model first, e.g. 'ollama pull qwen2.5vl:7b'. In Ollama's settings, set the context length to at least 32k; " +
                   "with the default size the instructions and screenshots get cut off and the model loses track."
@@ -1143,12 +1135,12 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         if (p == Providers.Anthropic && ModelBox.Text.Trim().Length == 0) { MessageBox.Show("Choose a model.", "DeskBot"); return; }
         if (IsServer(p) && _serverEdits[p].Model.Trim().Length == 0)
         {
-            MessageBox.Show("Choose a model (click 'Load models').", "DeskBot");
+            MessageBox.Show("Choose a model (click 'Choose model…').", "DeskBot");
             return;
         }
         if (p == Providers.OpenRouter && OpenRouterModelBox.Text.Trim().Length == 0)
         {
-            MessageBox.Show("Choose an OpenRouter model (click 'Load models').", "DeskBot");
+            MessageBox.Show("Choose an OpenRouter model (click 'Choose model…').", "DeskBot");
             return;
         }
 
@@ -1239,33 +1231,37 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
 
     // OpenRouter model list ------------------------------------------------
 
-    private readonly Dictionary<string, string> _openRouterLabels = new();
+    /// <summary>The OpenRouter model list, loaded once per DeskBot session (it rarely changes).</summary>
+    private List<ModelChoice>? _openRouterModels;
+
+    /// <summary>
+    /// Opens the model picker: a table with Smart / Fast / Price stars that can be sorted and filtered.
+    /// Returns the chosen model, or null when cancelled.
+    /// </summary>
+    private (string Id, string Details)? PickModel(string provider, string title, IEnumerable<ModelChoice> models, string current)
+    {
+        var preset = SelectedCompatPreset;
+        var picker = new ModelPickerWindow(title, models, id => ModelAdvice.IsRecommended(provider, preset, id), current) { Owner = this };
+        return picker.ShowDialog() == true && picker.ChosenId is { } id ? (id, picker.ChosenDetails ?? "") : null;
+    }
 
     private async void LoadModels_Click(object sender, RoutedEventArgs e)
     {
         LoadModelsButton.IsEnabled = false;
-        OpenRouterModelInfo.Text = "Loading models…";
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var models = await Task.Run(() => ModelCatalogs.OpenRouterAsync(cts.Token));
-            var freeOnly = OpenRouterFreeOnly.IsChecked == true;
-            if (freeOnly)
-                models = models.Where(m => m.Id.EndsWith(":free", StringComparison.OrdinalIgnoreCase) ||
-                                           m.Label.Contains("free in / free out", StringComparison.Ordinal)).ToList();
-            models = RecommendedFirst(Providers.OpenRouter, models);
-            var current = OpenRouterModelBox.Text;
-            _openRouterLabels.Clear();
-            OpenRouterModelBox.Items.Clear();
-            foreach (var model in models)
+            if (_openRouterModels is null)
             {
-                _openRouterLabels[model.Id] = model.Label;
-                OpenRouterModelBox.Items.Add(model); // shown with its Smart / Fast / Price stars
+                OpenRouterModelInfo.Text = "Loading models…";
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                _openRouterModels = await Task.Run(() => ModelCatalogs.OpenRouterAsync(cts.Token));
             }
-            OpenRouterModelBox.Text = current;
-            OpenRouterModelInfo.Text = freeOnly
-                ? $"{models.Count} free models can see images and use tools. Free models have low daily limits and often click less accurately."
-                : $"{models.Count} models can see images and use tools. ★ Recommended ones are at the top; pick one (you can type to search).";
+            OpenRouterModelInfo.Text = $"{_openRouterModels.Count} models can see images and use tools.";
+            if (PickModel(Providers.OpenRouter, "OpenRouter", _openRouterModels, OpenRouterModelBox.Text.Trim()) is { } chosen)
+            {
+                OpenRouterModelBox.Text = chosen.Id;
+                OpenRouterModelInfo.Text = chosen.Details + " — click Save to use it.";
+            }
         }
         catch (Exception ex)
         {
@@ -1277,25 +1273,23 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         }
     }
 
-    private void OpenRouterModelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    /// <summary>The Claude models of the Anthropic API, in the same picker.</summary>
+    private void ChooseClaudeModel_Click(object sender, RoutedEventArgs e)
     {
-        if (OpenRouterModelBox.SelectedItem is ModelChoice { Id: var id } && _openRouterLabels.TryGetValue(id, out var label))
-            OpenRouterModelInfo.Text = label;
-    }
-
-    /// <summary>Recommended models first (in their own order), each labelled "★ Recommended for DeskBot".</summary>
-    private List<ModelChoice> RecommendedFirst(string provider, List<ModelChoice> models)
-    {
-        var preset = SelectedCompatPreset;
-        return models
-            .Select(m => ModelAdvice.IsRecommended(provider, preset, m.Id) ? m with { Label = "★ Recommended for DeskBot — " + m.Label } : m)
-            .OrderByDescending(m => m.Label.StartsWith('★'))
-            .ToList();
+        var models = new[] { "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5" }
+            .Select(id =>
+            {
+                var price = AnthropicPricing.InputPrice(id);
+                return new ModelChoice(id, $"{id}  —  ${price:0.##} per million input tokens") { Rating = ModelRating.Estimate(id, price) };
+            });
+        if (PickModel(Providers.Anthropic, "Anthropic (Claude)", models, ModelBox.Text.Trim()) is { } chosen)
+            ModelBox.Text = chosen.Id;
     }
 
     // Ollama / Open WebUI ----------------------------------------------------
 
-    private readonly Dictionary<string, string> _serverLabels = new();
+    /// <summary>The models of the server or free-tier service shown now (loaded when "Choose model…" is first clicked).</summary>
+    private List<ModelChoice>? _serverModels;
 
     /// <summary>The address, key and model currently typed for Ollama / Open WebUI (falling back to the saved key).</summary>
     private (ChatEndpoint? Endpoint, string Model, string? Problem) ServerInput(string p)
@@ -1355,32 +1349,41 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         if (problem is not null) { ServerModelInfo.Text = problem; return; }
 
         LoadServerModelsButton.IsEnabled = false;
-        ServerModelInfo.Text = "Loading models…";
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var url = BotConfig.CleanUrl(ServerUrlBox.Text, p == Providers.Compat ? CompatPresets.Get(SelectedCompatPreset).BaseUrl : "");
-            var compatPreset = SelectedCompatPreset;
-            var models = p == Providers.Compat
-                ? await Task.Run(() => ModelCatalogs.CompatAsync(compatPreset, url, endpoint!.ApiKey, cts.Token))
-                : p == Providers.Ollama
-                ? await Task.Run(() => ModelCatalogs.OllamaAsync(url, cts.Token))
-                : await Task.Run(() => ModelCatalogs.OpenWebUiAsync(url, endpoint!.ApiKey!, cts.Token));
-            if (SelectedProvider != p) return; // the user switched provider meanwhile
-            models = RecommendedFirst(p, models);
-
-            var current = ServerModelBox.Text;
-            _serverLabels.Clear();
-            ServerModelBox.Items.Clear();
-            foreach (var model in models)
+            if (_serverModels is null)
             {
-                _serverLabels[model.Id] = model.Label;
-                ServerModelBox.Items.Add(model); // shown with its Smart / Fast / Price stars
+                ServerModelInfo.Text = "Loading models…";
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                var url = BotConfig.CleanUrl(ServerUrlBox.Text, p == Providers.Compat ? CompatPresets.Get(SelectedCompatPreset).BaseUrl : "");
+                var compatPreset = SelectedCompatPreset;
+                var loaded = p == Providers.Compat
+                    ? await Task.Run(() => ModelCatalogs.CompatAsync(compatPreset, url, endpoint!.ApiKey, cts.Token))
+                    : p == Providers.Ollama
+                    ? await Task.Run(() => ModelCatalogs.OllamaAsync(url, cts.Token))
+                    : await Task.Run(() => ModelCatalogs.OpenWebUiAsync(url, endpoint!.ApiKey!, cts.Token));
+                if (SelectedProvider != p) return; // the user switched provider meanwhile
+                _serverModels = loaded;
             }
-            ServerModelBox.Text = current;
-            ServerModelInfo.Text = models.Count == 0
-                ? (p == Providers.Ollama ? "No models installed. Install one first, e.g. 'ollama pull qwen2.5vl:7b'." : "No models available to this key.")
-                : $"{models.Count} models found. ★ Recommended ones are at the top; pick one (you can type to search).";
+            if (_serverModels.Count == 0)
+            {
+                ServerModelInfo.Text = p == Providers.Ollama
+                    ? "No models installed. Install one first, e.g. 'ollama pull qwen2.5vl:7b'."
+                    : "No models available to this key.";
+                return;
+            }
+            ServerModelInfo.Text = $"{_serverModels.Count} models found.";
+            var title = p switch
+            {
+                Providers.Ollama => "Ollama",
+                Providers.Compat => CompatPresets.Get(SelectedCompatPreset).Name,
+                _ => "Open WebUI",
+            };
+            if (PickModel(p, title, _serverModels, ServerModelBox.Text.Trim()) is { } chosen)
+            {
+                ServerModelBox.Text = chosen.Id;
+                ServerModelInfo.Text = chosen.Details + " — click Save to use it.";
+            }
         }
         catch (Exception ex)
         {
@@ -1390,12 +1393,6 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         {
             LoadServerModelsButton.IsEnabled = true;
         }
-    }
-
-    private void ServerModelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (ServerModelBox.SelectedItem is ModelChoice { Id: var id } && _serverLabels.TryGetValue(id, out var label))
-            ServerModelInfo.Text = label;
     }
 
     // Codex / Claude Code ----------------------------------------------------

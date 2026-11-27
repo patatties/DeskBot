@@ -6,15 +6,16 @@ using System.Text.Json.Nodes;
 
 namespace DeskBot.Agent;
 
-/// <summary>One entry in a "Load models" list: the id to save, and a line describing it.</summary>
+/// <summary>One entry in a "Choose model…" list: the id to save, and a line describing it.</summary>
 public sealed record ModelChoice(string Id, string Label)
 {
     /// <summary>Rough Smart / Fast / Price stars, shown next to the model in the dropdown.</summary>
     public ModelRating? Rating { get; init; }
-    public string RatingText => Rating?.Text ?? "";
+    /// <summary>Costs nothing (OpenRouter free models, local models, free tiers).</summary>
+    public bool Free { get; init; }
 }
 
-/// <summary>Lists the models a provider offers, for the "Load models" buttons on the Model tab.</summary>
+/// <summary>Lists the models a provider offers, for the "Choose model…" buttons on the Model tab.</summary>
 internal static class ModelCatalogs
 {
     private const string OpenRouterModelsUrl = "https://openrouter.ai/api/v1/models?input_modalities=image&supported_parameters=tools";
@@ -44,6 +45,7 @@ internal static class ModelCatalogs
             list.Add(new(id, $"{id}  —  {Price(m?["pricing"]?["prompt"])} in / {Price(m?["pricing"]?["completion"])} out per M tokens")
             {
                 Rating = ModelRating.Estimate(id, PerMillion(m?["pricing"]?["prompt"])),
+                Free = id.EndsWith(":free", StringComparison.OrdinalIgnoreCase) || PerMillion(m?["pricing"]?["prompt"]) == 0,
             });
         }
         return list.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToList();
@@ -90,6 +92,7 @@ internal static class ModelCatalogs
             list.Add((new(name, $"{name}{(size is null ? "" : $"  ({size})")}  —  {note}")
             {
                 Rating = ModelRating.Estimate(name, free: true, parameterBillions: Billions(size)),
+                Free = true,
             }, hasVision && hasTools));
         }
         return list.OrderByDescending(x => x.Suitable)
@@ -154,7 +157,7 @@ internal static class ModelCatalogs
                 var name = m?["name"]?.GetValue<string>();
                 var note = vision switch { true => "  —  accepts images ✓", false => "  —  text only, won't work", _ => "" };
                 var label = id + (name is not null && name != id && !name.StartsWith("models/") ? $"  ({name})" : "") + note;
-                list.Add((new(id, label) { Rating = ModelRating.Estimate(id, free: presetId != "other") }, vision switch { true => 0, null => 1, false => 2 }));
+                list.Add((new(id, label) { Rating = ModelRating.Estimate(id, free: presetId != "other"), Free = presetId != "other" }, vision switch { true => 0, null => 1, false => 2 }));
             }
             return list.OrderBy(x => x.Rank).ThenBy(x => x.Choice.Id, StringComparer.OrdinalIgnoreCase).Select(x => x.Choice).ToList();
         }

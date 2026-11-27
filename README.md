@@ -43,9 +43,9 @@ saved on the Model tab for that provider. Anthropic, OpenRouter, Ollama, Open We
 
 ### Recommended models
 
-The Model tab shows a green **Recommended for DeskBot** box for the chosen provider (and free-tier service). After
-**Load models**, recommended models are listed first and marked "★ Recommended for DeskBot" when selected; OpenRouter's
-`:batch` variants are left out because they don't work for live tasks. In short:
+The Model tab shows a green **Recommended for DeskBot** box for the chosen provider (and free-tier service). In
+**Choose model…** recommended models are marked ★ and listed first; OpenRouter's `:batch` variants are left out because
+they don't work for live tasks. In short:
 
 | Provider | Recommended |
 |---|---|
@@ -60,10 +60,15 @@ The Model tab shows a green **Recommended for DeskBot** box for the chosen provi
 
 Small, "lite", "mini", "nano" and most free models aim poorly; avoid them for games and precise work.
 
-Every model in the dropdowns shows three ratings of 1–3 stars (1 = least, 3 = most): **Smart** (how capable),
-**Fast** (how quick) and **Price** (how expensive; ★★★ = most expensive). They are rough estimates, not benchmarks:
-Smart and Fast come from the model family and size (Opus/Pro/Large vs. Flash/Haiku/Mini, 32B vs. 7B), Price from the
-real list price where the provider gives it (Anthropic, OpenRouter); local models and free tiers get one price star.
+**Choose model…** (next to every model field) opens the model picker: a table with three ratings of 1–3 stars, where
+**more stars is always better**: **Smart** (more capable), **Fast** (quicker) and **Price** (cheaper; ★★★ = cheapest or
+free), plus their **Total**. Click a column header to sort; filter on search text, a minimum number of stars per
+category, **Recommended only** and **Free only**. Double-click a model (or **Use this model**), then **Save**. You can
+still type a model name in the field yourself.
+
+The stars are rough estimates, not benchmarks: Smart and Fast come from the model family and size (Opus/Pro/Large vs.
+Flash/Haiku/Mini, 32B vs. 7B), Price from the real list price where the provider gives it (Anthropic, OpenRouter: under
+$1 per million input tokens = ★★★, under $5 = ★★, more = ★); local models and free tiers get three price stars.
 
 ### Free AI
 

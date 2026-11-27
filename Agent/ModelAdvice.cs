@@ -2,7 +2,7 @@ namespace DeskBot.Agent;
 
 /// <summary>
 /// Which models are recommended for DeskBot (seeing the screen, using tools, clicking precisely), per provider.
-/// Shown on the Model tab; recommended models are listed first after "Load models". Kept to model families where the
+/// Shown on the Model tab; recommended models are marked ★ in "Choose model…". Kept to model families where the
 /// exact names change often, so the advice stays valid when new versions appear.
 /// </summary>
 public static class ModelAdvice
@@ -20,10 +20,10 @@ public static class ModelAdvice
             "★ anthropic/claude-sonnet-5.5 or anthropic/claude-opus-5.5 — trained for computer use, click most precisely.\n" +
             "• A current Google Gemini Pro or Flash, or a GPT model, also works well.\n" +
             "• Avoid 'lite', 'mini', 'nano', small and most free models for games and precise work: they aim poorly.\n" +
-            "Recommended models are listed first. ':batch' variants are left out: they don't work for live tasks.",
+            "Recommended models are marked ★ in 'Choose model…'. ':batch' variants are left out: they don't work for live tasks.",
         Providers.Ollama =>
             "★ The largest Qwen-VL model your computer can run (e.g. qwen3-vl or qwen2.5vl; 7B works, 32B aims much better).\n" +
-            "• It must be able to see images AND use tools; 'Load models' shows which can.\n" +
+            "• It must be able to see images AND use tools; 'Choose model…' shows which can.\n" +
             "Local models need a good graphics card and click less precisely than the best cloud models.",
         Providers.OpenWebUi =>
             "★ A Claude model, if your Open WebUI is connected to one.\n" +
@@ -50,7 +50,7 @@ public static class ModelAdvice
     };
 
     /// <summary>
-    /// True for a recommended model id (listed first after "Load models"). Matched on families, so newer versions of a
+    /// True for a recommended model id (marked ★ in "Choose model…"). Matched on families, so newer versions of a
     /// recommended family count too.
     /// </summary>
     public static bool IsRecommended(string provider, string compatPreset, string id)

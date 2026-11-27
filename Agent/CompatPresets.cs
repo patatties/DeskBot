@@ -5,7 +5,7 @@ public sealed record CompatPreset(string Id, string Name, string BaseUrl, string
 
 /// <summary>
 /// Services with a free tier that speak the OpenAI Chat Completions API. Free tiers change often, so DeskBot never
-/// hard-codes a model: "Load models" asks the service itself. DeskBot needs a model that accepts images and tools.
+/// hard-codes a model: "Choose model…" asks the service itself. DeskBot needs a model that accepts images and tools.
 /// </summary>
 public static class CompatPresets
 {

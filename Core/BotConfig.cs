@@ -26,7 +26,7 @@ public sealed class BotConfig
     /// <summary>Effort for the Anthropic API: low | medium | high | xhigh | max</summary>
     public string Effort { get; set; } = "medium";
 
-    /// <summary>OpenRouter model id, e.g. as listed by "Load models" on the Model tab.</summary>
+    /// <summary>OpenRouter model id, e.g. as listed by "Choose model…" on the Model tab.</summary>
     public string OpenRouterModel { get; set; } = "";
 
     /// <summary>Address of the Ollama server (runs models on this or another computer).</summary>
