@@ -53,6 +53,8 @@ public partial class MainWindow : Window, IAgentHost
             stop: StopRun,
             exit: ExitApp);
         _avatar.Clicked += Avatar_Clicked;
+        _avatar.PauseToggled += Avatar_Clicked;
+        _avatar.OpenRequested += Avatar_Open;
         _pause.Changed += paused => Dispatcher.BeginInvoke(() => OnPauseChanged(paused));
 
         // Create the window handle now, so the stop hotkey also works when starting hidden in the tray.
@@ -278,31 +280,57 @@ public partial class MainWindow : Window, IAgentHost
         else _pause.Pause();
     }
 
-    /// <summary>Clicking the avatar pauses the task and brings DeskBot to the front.</summary>
+    /// <summary>
+    /// Clicking the avatar (or its pause button) pauses or resumes the task without opening the DeskBot window.
+    /// When no task runs, clicking it opens the window.
+    /// </summary>
     private void Avatar_Clicked()
     {
-        if (_runCts is not null) _pause.Pause();
-        else ShowFromTray();
+        if (_runCts is null) { ShowFromTray(); return; }
+        _quietPause = true;
+        TogglePause();
     }
+
+    /// <summary>"Open" on the avatar: show the window; while paused, with the box for a new direction.</summary>
+    private void Avatar_Open()
+    {
+        ShowFromTray();
+        if (_runCts is not null && _pause.IsPaused)
+        {
+            Tabs.SelectedIndex = 0;
+            ShowDirectionPanel(DirectionMode.Paused);
+            DirectionBox.Focus();
+        }
+    }
+
+    /// <summary>True when the pause came from the avatar: then the window stays where it is.</summary>
+    private bool _quietPause;
 
     private void OnPauseChanged(bool paused)
     {
         var running = _runCts is not null;
+        var quiet = _quietPause;
+        _quietPause = false;
         PauseButton.Visibility = paused && running ? Visibility.Collapsed : Visibility.Visible;
         ResumeButton.Visibility = paused && running ? Visibility.Visible : Visibility.Collapsed;
         _tray.SetPaused(paused && running);
         if (!running) return;
+        _avatar.SetPaused(paused);
 
         if (paused)
         {
-            _overlay.SetPaused(true, "DeskBot is paused — click Resume in the DeskBot window to continue");
-            if (_config.ShowAvatar) _avatar.Set(AgentMood.Paused, "Paused. Click Resume in DeskBot to continue.");
+            _overlay.SetPaused(true, "DeskBot is paused — click Resume on the avatar or in the DeskBot window to continue");
+            if (_config.ShowAvatar)
+                _avatar.Set(AgentMood.Paused, "Paused. Click Resume to continue, or Open to give a new direction.");
             StatusText.Text = "Paused. The agent finishes its current action and then waits. Click Resume to continue.";
-            AddLog($"{DateTime.Now:HH:mm:ss}  Paused by you.");
+            AddLog($"{DateTime.Now:HH:mm:ss}  Paused by you{(quiet ? " (from the avatar)" : "")}.");
             Tabs.SelectedIndex = 0;
-            ShowFromTray();
             ShowDirectionPanel(DirectionMode.Paused);
-            DirectionBox.Focus();
+            if (!quiet)
+            {
+                ShowFromTray();
+                DirectionBox.Focus();
+            }
         }
         else
         {
@@ -311,7 +339,7 @@ public partial class MainWindow : Window, IAgentHost
             if (_config.ShowAvatar) _avatar.Set(AgentMood.Thinking, "resuming: first a fresh look at the screen…");
             StatusText.Text = $"Running… press {_config.StopHotkey} to stop.";
             AddLog($"{DateTime.Now:HH:mm:ss}  Resumed.");
-            if (_config.MinimizeWhileRunning) WindowState = WindowState.Minimized;
+            if (_config.MinimizeWhileRunning && !quiet) WindowState = WindowState.Minimized;
         }
     }
 
@@ -1021,6 +1049,47 @@ public partial class MainWindow : Window, IAgentHost
         TaskBudgetBox.Text = _config.TaskBudgetUsd.ToString(System.Globalization.CultureInfo.CurrentCulture);
         DailyBudgetBox.Text = _config.DailyBudgetUsd.ToString(System.Globalization.CultureInfo.CurrentCulture);
         MonthlyBudgetBox.Text = _config.MonthlyBudgetUsd.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        AutoUpdateCheck.IsChecked = _config.AutoUpdate;
+        UpdateRepoBox.Text = _config.UpdateRepo;
+        GitHubTokenBox.Password = "";
+        GitHubTokenStatus.Text = _secrets.Has(SecretStore.GitHubToken) ? "A token is saved." : "No token saved.";
+        UpdateStatus.Text = $"This is DeskBot {Updater.CurrentVersion}.";
+    }
+
+    /// <summary>"Check now": looks for a newer release and offers to install it (DeskBot restarts).</summary>
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        var repo = UpdateRepoBox.Text.Trim().Trim('/');
+        if (repo.Length == 0) repo = BotConfig.DefaultUpdateRepo;
+        var token = GitHubTokenBox.Password.Trim().Length > 0 ? GitHubTokenBox.Password.Trim() : _secrets.Get(SecretStore.GitHubToken);
+
+        CheckUpdateButton.IsEnabled = false;
+        UpdateStatus.Text = "Checking…";
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var update = await Task.Run(() => Updater.CheckAsync(repo, token, cts.Token));
+            if (update is null) { UpdateStatus.Text = $"DeskBot {Updater.CurrentVersion} is the newest version."; return; }
+
+            UpdateStatus.Text = $"{update.Tag} is available.";
+            if (_runCts is not null) { UpdateStatus.Text += " Install it when no task is running."; return; }
+            if (MessageBox.Show($"DeskBot {update.Tag} is available (you have {Updater.CurrentVersion}).\n\nInstall it now? DeskBot restarts; " +
+                                "your settings, keys and memory stay as they are.", "DeskBot update",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            using var install = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            var progress = new Progress<string>(s => UpdateStatus.Text = s);
+            await Task.Run(() => Updater.InstallAsync(update, token, progress, [], install.Token));
+            Shutdown();
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Text = $"Update failed: {ex.Message}";
+        }
+        finally
+        {
+            CheckUpdateButton.IsEnabled = true;
+        }
     }
 
     /// <summary>
@@ -1123,6 +1192,9 @@ public partial class MainWindow : Window, IAgentHost
         _config.TaskBudgetUsd = taskBudget;
         _config.DailyBudgetUsd = dailyBudget;
         _config.MonthlyBudgetUsd = monthlyBudget;
+        _config.AutoUpdate = AutoUpdateCheck.IsChecked == true;
+        _config.UpdateRepo = UpdateRepoBox.Text;
+        if (GitHubTokenBox.Password.Trim().Length > 0) _secrets.Set(SecretStore.GitHubToken, GitHubTokenBox.Password);
         var privacyTurnedOn = PrivacyCheck.IsChecked == true && !_config.PrivacyMode;
         _config.PrivacyMode = PrivacyCheck.IsChecked == true;
         _config.Save(_home);

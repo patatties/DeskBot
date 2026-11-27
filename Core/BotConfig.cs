@@ -39,6 +39,12 @@ public sealed class BotConfig
     /// <summary>Model id as listed by Open WebUI.</summary>
     public string OpenWebUiModel { get; set; } = "";
 
+    /// <summary>At every start, check GitHub for a newer release and install it first.</summary>
+    public bool AutoUpdate { get; set; } = true;
+    /// <summary>GitHub repository ("owner/name") whose releases hold new DeskBot versions.</summary>
+    public string UpdateRepo { get; set; } = DefaultUpdateRepo;
+
+    public const string DefaultUpdateRepo = "patatties/DeskBot";
     public const string DefaultOllamaUrl = "http://localhost:11434";
     public const string DefaultOpenWebUiUrl = "http://localhost:3000";
 
@@ -173,6 +179,7 @@ public sealed class BotConfig
         if (string.IsNullOrWhiteSpace(Provider)) Provider = "anthropic";
         OpenRouterModel ??= "";
         OllamaModel ??= "";
+        UpdateRepo = string.IsNullOrWhiteSpace(UpdateRepo) ? DefaultUpdateRepo : UpdateRepo.Trim().Trim('/');
         OpenWebUiModel ??= "";
         OllamaUrl = CleanUrl(OllamaUrl, DefaultOllamaUrl);
         OpenWebUiUrl = CleanUrl(OpenWebUiUrl, DefaultOpenWebUiUrl);

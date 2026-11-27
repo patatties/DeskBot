@@ -86,8 +86,24 @@ While a task runs, a small robot appears in the bottom-right corner with a speec
 - **Small line**: the action of this moment ("Left-click at (512,300)", "deciding the next step…").
 - **Title**: the mood (thinking, working, waiting for you, question, done) and the step number.
 
-Its face and antenna colour follow the mood. It is click-through and invisible to the agent.
+Its face and antenna colour follow the mood. It is invisible to the agent and lets clicks through while the agent clicks.
 Turn it off under Settings → Behaviour.
+
+Under the robot are two buttons. **Pause / Resume** pauses or resumes the task without opening the DeskBot window
+(clicking the robot itself does the same). **Open** brings up the window, with the box for a new direction when paused.
+Pausing from the window, the tray or the hotkey still opens the window as before.
+
+## Updates
+
+At every start DeskBot checks the latest release of `patatties/DeskBot` on GitHub (at most 5 seconds). When it is
+newer, DeskBot downloads it, checks its SHA-256 against the published `SHA256SUMS.txt`, swaps the exe and restarts
+itself, before the main window opens. The `.bot` folder is not touched. Without internet or on any error the current
+version simply starts; details are in `.bot\logs\updates.log`. Settings → Updates has the on/off switch, the
+repository, a **Check now** button and the token below.
+
+While the repository is private, GitHub only shows its releases to a logged-in account: enter a fine-grained token
+with read-only **Contents** access to this one repository under Settings → Updates. Once the repository is public,
+no token is needed.
 
 ### Web browser
 
@@ -205,3 +221,10 @@ Open WebUI does not always report costs; then the label says "Cost not reported"
 1. Install the .NET 10 SDK once: `winget install Microsoft.DotNet.SDK.10`
 2. Double-click `build.cmd`.
 3. The result is `dist\win-x64\DeskBot.exe` (and an ARM version in `dist\win-arm64`).
+
+### Publishing a new version
+
+1. Raise `<Version>` in `DeskBot.csproj` (e.g. 0.2.0 → 0.3.0), commit and push.
+2. Run `powershell -File release.ps1 "What changed"`. It builds both versions and creates the GitHub release
+   `v0.3.0` with `DeskBot-win-x64.exe`, `DeskBot-win-arm64.exe` and `SHA256SUMS.txt`.
+3. Every DeskBot with auto-update installs it at its next start.

@@ -355,6 +355,22 @@
                                 <CheckBox x:Name="AutostartCheck" Content="Start DeskBot when I sign in to Windows" Margin="0,2" />
                             </StackPanel>
                         </GroupBox>
+                        <GroupBox Header="Updates">
+                            <StackPanel>
+                                <CheckBox x:Name="AutoUpdateCheck" Content="At every start, check GitHub for a new version and install it first" Margin="0,2" />
+                                <TextBlock Text="GitHub repository (owner/name)" Margin="0,6,0,2" />
+                                <TextBox x:Name="UpdateRepoBox" Width="260" HorizontalAlignment="Left" />
+                                <TextBlock Text="GitHub token (only while the repository is private)" Margin="0,6,0,2" />
+                                <PasswordBox x:Name="GitHubTokenBox" Width="420" HorizontalAlignment="Left" />
+                                <TextBlock x:Name="GitHubTokenStatus" Style="{StaticResource Hint}" />
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Use a fine-grained token with read-only access to 'Contents' of this one repository. Stored encrypted in .bot\secrets.dat. Not needed once the repository is public." />
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <Button x:Name="CheckUpdateButton" Content="Check now" Click="CheckUpdate_Click" />
+                                    <TextBlock x:Name="UpdateStatus" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460" />
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
                         <StackPanel Orientation="Horizontal">
                             <Button Content="Save settings" Click="SaveSettings_Click" FontWeight="SemiBold" />
                         </StackPanel>

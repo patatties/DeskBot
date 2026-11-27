@@ -60,21 +60,35 @@ internal sealed class AvatarWindow : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         Focusable = false;
 
+        _pauseButton = SmallButton(_pauseLabel, "Pause or resume the task (DeskBot stays out of the way)");
+        _openButton = SmallButton(new TextBlock
+        {
+            Text = "Open", FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xC3, 0xF0)),
+        }, "Open the DeskBot window");
+        SetPaused(false);
+
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(BuildBubble());
         row.Children.Add(BuildRobot());
         var layout = new StackPanel { Margin = new Thickness(8) };
         layout.Children.Add(row);
-        layout.Children.Add(BuildCostPill());
+        var bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        bottom.Children.Add(_pauseButton);
+        bottom.Children.Add(_openButton);
+        bottom.Children.Add(BuildCostPill());
+        layout.Children.Add(bottom);
+        _pauseButton.MouseLeftButtonUp += (_, e) => { e.Handled = true; PauseToggled?.Invoke(); };
+        _openButton.MouseLeftButtonUp += (_, e) => { e.Handled = true; OpenRequested?.Invoke(); };
         Content = layout;
 
         _mouth.Stroke = _eyeBrush;
         _blinkTimer.Tick += (_, _) => Blink();
         _hideTimer.Tick += (_, _) => { _hideTimer.Stop(); Hide(); };
 
-        // Clicking the avatar pauses the task. It never takes keyboard focus (no-activate window).
+        // Clicking the robot pauses or resumes the task; "Open" brings the DeskBot window.
+        // It never takes keyboard focus (no-activate window).
         Cursor = System.Windows.Input.Cursors.Hand;
-        ToolTip = "Click to pause DeskBot";
+        ToolTip = "Click to pause or resume DeskBot";
         MouseLeftButtonUp += (_, _) => Clicked?.Invoke();
 
         SourceInitialized += (_, _) =>
@@ -88,8 +102,46 @@ internal sealed class AvatarWindow : Window
 
     private IntPtr _hwnd;
 
-    /// <summary>The user clicked the avatar.</summary>
+    /// <summary>The user clicked the robot or its bubble.</summary>
     public event Action? Clicked;
+    /// <summary>The user clicked the pause / resume button.</summary>
+    public event Action? PauseToggled;
+    /// <summary>The user clicked "Open".</summary>
+    public event Action? OpenRequested;
+
+    private readonly TextBlock _pauseLabel = new() { FontSize = 12, FontWeight = FontWeights.SemiBold };
+    private readonly Border _pauseButton;
+    private readonly Border _openButton;
+
+    private static Border SmallButton(UIElement content, string tip) => new()
+    {
+        Child = content,
+        Background = new SolidColorBrush(Color.FromArgb(235, Night.R, Night.G, Night.B)),
+        BorderBrush = new SolidColorBrush(Color.FromArgb(150, Cyan.R, Cyan.G, Cyan.B)),
+        BorderThickness = new Thickness(1.5),
+        CornerRadius = new CornerRadius(10),
+        Padding = new Thickness(10, 4, 10, 5),
+        Margin = new Thickness(0, 2, 6, 0),
+        ToolTip = tip,
+        Visibility = Visibility.Collapsed,
+        Effect = new DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Opacity = 0.3 },
+    };
+
+    /// <summary>Shows "Pause" or "Resume" on the button (and the orange look while paused).</summary>
+    public void SetPaused(bool paused)
+    {
+        _pauseLabel.Text = paused ? "▶  Resume" : "❚❚  Pause";
+        var accent = paused ? Color.FromRgb(0xFF, 0x9F, 0x1A) : Cyan;
+        _pauseLabel.Foreground = new SolidColorBrush(accent);
+        _pauseButton.BorderBrush = new SolidColorBrush(Color.FromArgb(170, accent.R, accent.G, accent.B));
+    }
+
+    private void ShowButtons(bool show)
+    {
+        var v = show ? Visibility.Visible : Visibility.Collapsed;
+        _pauseButton.Visibility = v;
+        _openButton.Visibility = v;
+    }
 
     /// <summary>Lets clicks pass through while the agent itself clicks (it can't see the avatar).</summary>
     public void SetClickThrough(bool clickThrough)
@@ -106,6 +158,8 @@ internal sealed class AvatarWindow : Window
         _step = 0;
         SetNarration($"New task: {task}");
         Set(AgentMood.Thinking, "getting started…");
+        SetPaused(false);
+        ShowButtons(true);
         if (!IsVisible) Show();
         _blinkTimer.Start();
         PlaceBottomRight();
@@ -143,6 +197,7 @@ internal sealed class AvatarWindow : Window
     {
         SetNarration(text);
         Set(success ? AgentMood.Happy : AgentMood.Paused, "");
+        ShowButtons(false);
         _blinkTimer.Stop();
         _hideTimer.Stop();
         _hideTimer.Interval = TimeSpan.FromSeconds(success ? 6 : 4);

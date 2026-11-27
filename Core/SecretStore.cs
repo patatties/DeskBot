@@ -14,6 +14,8 @@ public sealed class SecretStore
     public const string AnthropicKey = "anthropic_api_key";
     public const string OpenRouterKey = "openrouter_api_key";
     public const string OpenWebUiKey = "openwebui_api_key";
+    /// <summary>Read-only GitHub token, only needed for updates while the repository is private.</summary>
+    public const string GitHubToken = "github_token";
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("DeskBot.secrets.v1");
 
     private readonly string _path;
