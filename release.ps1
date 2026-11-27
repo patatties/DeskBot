@@ -22,7 +22,8 @@ $exists = $LASTEXITCODE -eq 0
 $ErrorActionPreference = "Stop"
 if ($exists) { throw "Release $tag already exists. Raise <Version> in DeskBot.csproj first." }
 
-cmd /c build.cmd
+# Full path: Set-Location does not change the working folder that cmd.exe sees.
+cmd /c (Join-Path $PSScriptRoot "build.cmd")
 if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 
 $out = Join-Path $PSScriptRoot "dist\release"
