@@ -147,6 +147,41 @@ internal static class PromptBuilder
             take a screenshot and continue.
           """;
 
+    /// <summary>How much to look around before acting (the "Thoroughness" choice on the Run tab).</summary>
+    private static string LookRules(string thoroughness) => thoroughness switch
+    {
+        "quick" => """
+
+
+            Looking around (quick):
+            - Act directly on what you see. Read the rest of a page only when what you need is not visible.
+            """,
+        "normal" => """
+
+
+            Looking around before you choose:
+            - Before you pick one of several options (search results, products, list items, files, settings, menu
+              entries), get an overview first: read_window shows the whole page, also what is scrolled out of view.
+              Then pick the option that best matches the task.
+            - Don't click the first thing that is visible unless it clearly matches the task.
+            - When a screenshot says that many items are out of view, read or scroll before deciding.
+            """,
+        _ => """
+
+
+            Looking around before you act (thorough):
+            - Before you act on a page, list or window, take in ALL of it: read_window (all its parts) for pages and lists,
+              scroll or open the relevant menus and tabs where read_window shows little. What is visible first is rarely
+              everything.
+            - Before you choose between options (search results, products, list items, files, settings), write one short
+              sentence naming the candidates you found and why you pick this one.
+            - When what you need is not visible, look for it properly before concluding it isn't there: scroll, check
+              other tabs and menus, or search within the page (ctrl+f).
+            - When a screenshot says that many items are out of view, read or scroll before deciding.
+            - After each important step, check that the result is what the task asked for.
+            """,
+    };
+
     private const string AutonomousRules = """
 
 
@@ -166,6 +201,7 @@ internal static class PromptBuilder
         sb.Append(BrowserRules(config));
         sb.Append(AdminRules(Native.IsSelfElevated));
         if (config.SafetyMode == SafetyMode.Autonomous) sb.Append(AutonomousRules);
+        sb.Append(LookRules(config.Thoroughness));
         if (config.AllowLearning) sb.Append(LearningRules);
         AppendKnowledge(sb, home, config, warnings);
         return sb.ToString();

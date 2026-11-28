@@ -258,6 +258,8 @@ public sealed class AgentRunner
             computer: true);
         if (session is ChatCompletionsSession chat)
         {
+            // "Thorough" lets reasoning models think harder before acting; "quick" keeps them short.
+            chat.ReasoningEffort = _config.Thoroughness switch { "thorough" => "high", "quick" => "low", _ => null };
             // Free tiers often say "too many requests": show the user that DeskBot is waiting, not stuck.
             chat.OnWait = message =>
             {

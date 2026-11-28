@@ -1941,6 +1941,8 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         _loadingRunOptions = true;
         AutonomousCheck.IsChecked = _config.SafetyMode == SafetyMode.Autonomous;
         AdminModeBox.SelectedIndex = _config.RunAsAdmin ? 1 : 0;
+        foreach (ComboBoxItem item in ThoroughnessBox.Items)
+            if ((string)item.Tag == _config.Thoroughness) ThoroughnessBox.SelectedItem = item;
         _loadingRunOptions = false;
 
         var elevated = Native.IsSelfElevated;
@@ -1978,6 +1980,16 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         UpdateModeText();
         if (_runCts is not null)
             AddLog($"{DateTime.Now:HH:mm:ss}  Safety mode changed to {_config.SafetyMode}; it applies from the next action.");
+    }
+
+    /// <summary>How much the agent looks around before acting; applies from the next task (or the next continue).</summary>
+    private void ThoroughnessBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingRunOptions || !IsInitialized || ThoroughnessBox.SelectedItem is not ComboBoxItem { Tag: string value }) return;
+        if (value == _config.Thoroughness) return;
+        _config.Thoroughness = value;
+        _config.Save(_home);
+        if (_runCts is not null) AddLog($"{DateTime.Now:HH:mm:ss}  Thoroughness set to {value}; it applies from the next task.");
     }
 
     private void AdminModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

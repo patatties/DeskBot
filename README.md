@@ -303,6 +303,21 @@ scaled-down screenshot is all there is. Two things make that precise:
 
 Stronger vision models (Claude, GPT, Gemini) aim far better than small or "flash" models; for games that matters most.
 
+### Thoroughness: looking around before acting
+
+Small, fast models tend to act on the first thing they see. **Thoroughness** on the Run tab sets how much the agent
+looks around first:
+
+- **Quick**: acts on what is visible (cheapest).
+- **Normal**: gets an overview (read_window shows the whole page, also what is scrolled out of view) before choosing
+  between options, and doesn't click the first thing unless it clearly fits.
+- **Thorough** (default): reads all of a page or list first, names the candidates and why it picks one, searches
+  properly (scroll, tabs, menus, ctrl+f) before concluding something isn't there, and checks each important result.
+  On OpenRouter, reasoning models are also asked to think harder.
+
+Whatever the setting, every screenshot says when many clickable items are scrolled out of view ("about 40 more
+clickable items are OUT OF VIEW…"), so the agent knows that what it sees is not everything.
+
 ### Running autonomously, and administrator windows
 
 On the **Run** tab:

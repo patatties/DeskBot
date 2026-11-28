@@ -61,6 +61,14 @@
                                           Content="Run autonomously — no approval per action"
                                           ToolTip="DeskBot works on its own and only asks before irreversible or outward-facing steps. Keep an eye on it; the stop hotkey always works." />
                                 <WrapPanel Margin="0,6,0,0">
+                                    <TextBlock Text="Thoroughness:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox x:Name="ThoroughnessBox" Width="320" SelectionChanged="ThoroughnessBox_SelectionChanged">
+                                        <ComboBoxItem Tag="quick" Content="Quick — acts on what it sees (cheapest)" />
+                                        <ComboBoxItem Tag="normal" Content="Normal — looks around before choosing" />
+                                        <ComboBoxItem Tag="thorough" Content="Thorough — reads everything, compares, checks" />
+                                    </ComboBox>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
                                     <TextBlock Text="Administrator windows:" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <ComboBox x:Name="AdminModeBox" Width="260" SelectionChanged="AdminModeBox_SelectionChanged">
                                         <ComboBoxItem Tag="avoid" Content="Avoid them (normal user)" />

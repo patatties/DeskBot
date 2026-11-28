@@ -55,6 +55,9 @@ internal sealed class ChatCompletionsSession : IModelSession
     public ChatEndpoint Endpoint => _endpoint;
     public string Model => _model;
 
+    /// <summary>"low", "medium" or "high": how hard a reasoning model thinks (OpenRouter only); null = the model's default.</summary>
+    public string? ReasoningEffort { get; set; }
+
     /// <summary>Told when DeskBot waits for a rate limit, so the user sees why nothing happens.</summary>
     public Action<string>? OnWait { get; set; }
     private readonly string _model;
@@ -110,6 +113,9 @@ internal sealed class ChatCompletionsSession : IModelSession
             ["max_tokens"] = MaxTokens,
             ["stream"] = false,
         };
+        // OpenRouter: how hard reasoning models think (ignored by models that can't). Other services may reject the field.
+        if (ReasoningEffort is { } effort && _endpoint.ChatUrl == ChatEndpoint.OpenRouterChatUrl)
+            body["reasoning"] = new JsonObject { ["effort"] = effort };
 
         var root = await PostAsync(_endpoint, body, ct, OnWait);
         var choice = root["choices"]?[0] ?? throw new InvalidOperationException($"{_endpoint.Name} returned no answer.");

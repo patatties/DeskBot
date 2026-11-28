@@ -75,6 +75,12 @@ public sealed class BotConfig
     /// run as administrator. False = stay a normal user and plan around administrator windows.
     /// </summary>
     public bool RunAsAdmin { get; set; } = false;
+
+    /// <summary>
+    /// How much the agent looks around before acting: quick (act on what is visible), normal (get an overview before
+    /// choosing between options) or thorough (read everything, compare the candidates, think harder).
+    /// </summary>
+    public string Thoroughness { get; set; } = "thorough";
     /// <summary>
     /// Steps (actions) the agent may take before DeskBot asks the user whether to continue with
     /// the same number again. Asked every time the count is reached. 0 = never ask (no step limit).
@@ -226,6 +232,7 @@ public sealed class BotConfig
         if (string.IsNullOrWhiteSpace(Provider)) Provider = "anthropic";
         OpenRouterModel ??= "";
         OllamaModel ??= "";
+        if (Thoroughness is not ("quick" or "normal" or "thorough")) Thoroughness = "thorough";
         FallbackProvider = (FallbackProvider ?? "").Trim();
         FallbackModel = (FallbackModel ?? "").Trim();
         if (ApiPort is < 1024 or > 65535) ApiPort = 8765;

@@ -15,6 +15,12 @@ public sealed record ElementMark(int Id, Rectangle ScreenRect, string Role, stri
     public string Describe() => Name.Length > 0 ? $"{Role} \"{Name}\"" : Role;
 }
 
+/// <summary>The numbered elements of a screenshot, and how many clickable elements are scrolled out of view.</summary>
+public sealed record ElementScan(List<ElementMark> Marks, int OutOfView)
+{
+    public static ElementScan Empty { get; } = new([], 0);
+}
+
 /// <summary>
 /// Finds the clickable elements that are really visible on a screen area, through Windows UI Automation: buttons, links,
 /// fields, tabs, menu items, list items… They get numbers on the screenshot ("Set-of-Marks"), so the agent can click
@@ -36,23 +42,24 @@ internal static class ElementMap
     ];
 
     /// <summary>Numbered elements on <paramref name="area"/> (real screen pixels). Empty when nothing is found in time.</summary>
-    public static List<ElementMark> Find(Rectangle area, IEnumerable<string> blocked)
+    public static ElementScan Find(Rectangle area, IEnumerable<string> blocked)
     {
         try
         {
             var blockedList = blocked.ToList();
             var work = Task.Run(() => FindCore(area, blockedList));
-            return work.Wait(Budget + TimeSpan.FromMilliseconds(700)) ? work.Result : [];
+            return work.Wait(Budget + TimeSpan.FromMilliseconds(700)) ? work.Result : ElementScan.Empty;
         }
         catch
         {
-            return [];
+            return ElementScan.Empty;
         }
     }
 
-    private static List<ElementMark> FindCore(Rectangle area, List<string> blocked)
+    private static ElementScan FindCore(Rectangle area, List<string> blocked)
     {
         var clock = Stopwatch.StartNew();
+        var outOfView = 0; // clickable elements that exist but are scrolled out of view
         var found = new List<(Rectangle Rect, string Role, string Name, IntPtr Window)>();
         var seenRects = new HashSet<Rectangle>();
 
@@ -101,6 +108,10 @@ internal static class ElementMap
                         inWindow.Add((rect, RoleOf(type), name, window));
                     }
                 }
+                else if (type is not null && Clickable.Contains(type) && Get<bool>(e, AutomationElement.IsOffscreenProperty))
+                {
+                    outOfView++;
+                }
                 AutomationElementCollection children;
                 try { children = e.CachedChildren; }
                 catch { return; }
@@ -108,7 +119,7 @@ internal static class ElementMap
             }
         }
 
-        return found.Select((e, i) => new ElementMark(i + 1, e.Rect, e.Role, e.Name, e.Window)).ToList();
+        return new ElementScan(found.Select((e, i) => new ElementMark(i + 1, e.Rect, e.Role, e.Name, e.Window)).ToList(), outOfView);
     }
 
     /// <summary>The clickable element under a real screen point (the innermost one), or null. At most ~0.6 s.</summary>
@@ -229,11 +240,22 @@ internal static class ElementMap
     private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
 
     /// <summary>The list for the model: "[1] button "Save" · [2] link "Home" …".</summary>
-    public static string Describe(IReadOnlyList<ElementMark> marks)
+    /// <param name="outOfView">Clickable elements that exist but are scrolled out of view: worth a note, so the agent
+    /// doesn't act on the first visible thing when the page has much more.</param>
+    public static string Describe(IReadOnlyList<ElementMark> marks, int outOfView = 0)
     {
-        if (marks.Count == 0) return "";
-        var sb = new StringBuilder("Numbered clickable elements on this screenshot (click one exactly with click_element):\n");
-        foreach (var m in marks) sb.Append('[').Append(m.Id).Append("] ").Append(m.Describe()).Append("  ");
+        var sb = new StringBuilder();
+        if (marks.Count > 0)
+        {
+            sb.Append("Numbered clickable elements on this screenshot (click one exactly with click_element):\n");
+            foreach (var m in marks) sb.Append('[').Append(m.Id).Append("] ").Append(m.Describe()).Append("  ");
+        }
+        if (outOfView >= 5)
+        {
+            if (sb.Length > 0) sb.Append('\n');
+            sb.Append($"Note: about {outOfView} more clickable items (links, buttons, items) are OUT OF VIEW on this page or list. " +
+                      "What you see is not everything: use read_window to see all of it, or scroll, before you choose.");
+        }
         return sb.ToString().TrimEnd();
     }
 

@@ -25,9 +25,10 @@ internal sealed class ComputerExecutor
         var count = ScreenCapture.Screens().Count;
         if (ActiveScreen >= count || !_config.UseAllScreens) ActiveScreen = 0; // screen unplugged, or main screen only
         var bounds = ScreenCapture.Screens()[ActiveScreen];
-        var marks = FindMarks(bounds);
-        LastShot = ScreenCapture.CaptureRect(bounds, _config.ScreenshotMaxLongEdge, AgentPoint, drawUserCursor: !_config.ShareWithUser, marks);
-        LastMarks = marks;
+        var scan = FindMarks(bounds);
+        LastShot = ScreenCapture.CaptureRect(bounds, _config.ScreenshotMaxLongEdge, AgentPoint, drawUserCursor: !_config.ShareWithUser, scan.Marks);
+        LastMarks = scan.Marks;
+        LastOutOfView = scan.OutOfView;
         LastShotUtc = takenAt;
         return LastShot;
     }
@@ -36,10 +37,13 @@ internal sealed class ComputerExecutor
     public IReadOnlyList<ElementMark> LastMarks { get; private set; } = [];
 
     /// <summary>The element list for the model, to send along with the last screenshot ("" when there are none).</summary>
-    public string MarksNote => ElementMap.Describe(LastMarks);
+    public string MarksNote => ElementMap.Describe(LastMarks, LastOutOfView);
 
-    private List<ElementMark> FindMarks(System.Drawing.Rectangle area) =>
-        _config.ElementMarks ? ElementMap.Find(area, _config.BlockedProcesses) : [];
+    /// <summary>Clickable elements that exist on the last screenshot's windows but are scrolled out of view.</summary>
+    public int LastOutOfView { get; private set; }
+
+    private ElementScan FindMarks(System.Drawing.Rectangle area) =>
+        _config.ElementMarks ? ElementMap.Find(area, _config.BlockedProcesses) : ElementScan.Empty;
 
     /// <summary>
     /// Screenshot of only the window in front (cut to the screen it is on): fewer pixels, so cheaper and
@@ -59,10 +63,11 @@ internal sealed class ComputerExecutor
 
         var takenAt = DateTime.UtcNow;
         ActiveScreen = index;
-        var marks = FindMarks(visible);
-        LastShot = ScreenCapture.CaptureRect(visible, _config.ScreenshotMaxLongEdge, AgentPoint, drawUserCursor: !_config.ShareWithUser, marks)
+        var scan = FindMarks(visible);
+        LastShot = ScreenCapture.CaptureRect(visible, _config.ScreenshotMaxLongEdge, AgentPoint, drawUserCursor: !_config.ShareWithUser, scan.Marks)
                    with { IsWindow = true };
-        LastMarks = marks;
+        LastMarks = scan.Marks;
+        LastOutOfView = scan.OutOfView;
         LastShotUtc = takenAt;
         return LastShot;
     }
