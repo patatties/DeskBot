@@ -127,7 +127,7 @@ internal static class CliTools
         return (code, output.ToString().Trim());
     }
 
-    /// <summary>A short status text for the Model tab.</summary>
+    /// <summary>A short status text for the AI model page.</summary>
     public static async Task<string> CheckAsync(string program, string? configuredPath, CancellationToken ct)
     {
         var path = Locate(program, configuredPath);

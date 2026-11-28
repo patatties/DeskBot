@@ -32,7 +32,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
     private bool _exiting;
     private bool _trayHintShown;
 
-    // Memory & docs editor state
+    // Knowledge editor state
     private string? _openFile;
     private bool _dirty;
     private bool _loadingEditor;
@@ -80,7 +80,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         if (_secrets.LoadWarning is not null) StatusText.Text = _secrets.LoadWarning;
         else if (SetupProblem() is not null)
         {
-            StatusText.Text = "Welcome! Choose your AI provider on the Model tab to get started.";
+            StatusText.Text = "Welcome! Choose your AI provider on the AI model page to get started.";
             Loaded += (_, _) => Tabs.SelectedItem = ModelTab;
         }
 
@@ -304,7 +304,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         return ((Api.IDeskBotControl)this).GetStatus();
     }
 
-    // ------------------------------------------------------------------ Chat tab
+    // ------------------------------------------------------------------ Chat page
 
     private readonly ChatAssistant _chat;
     private CancellationTokenSource? _chatCts;
@@ -350,24 +350,27 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         AddChatBubble(false, "New chat. What would you like to talk about?");
     }
 
-    /// <summary>A chat message: the user's on the right (purple), DeskBot's on the left. Text can be selected and copied.</summary>
+    /// <summary>A brush from the theme (Themes/Theme.xaml).</summary>
+    private static System.Windows.Media.Brush ThemeBrush(string key) => (System.Windows.Media.Brush)Application.Current.FindResource(key);
+
+    /// <summary>A chat message: the user's on the right (violet), DeskBot's on the left. Text can be selected and copied.</summary>
     private void AddChatBubble(bool fromUser, string text)
     {
         var box = new TextBox
         {
-            Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
-            Background = System.Windows.Media.Brushes.Transparent, FontSize = 13.5,
+            Text = text, FontSize = 14, Style = (Style)Application.Current.FindResource("BareText"),
+            Foreground = fromUser ? System.Windows.Media.Brushes.White : ThemeBrush("TextPrimary"),
+            SelectionBrush = fromUser ? System.Windows.Media.Brushes.White : ThemeBrush("Accent"),
         };
         ChatMessages.Children.Add(new Border
         {
             Child = box,
-            Background = new System.Windows.Media.SolidColorBrush(fromUser
-                ? System.Windows.Media.Color.FromRgb(0xEE, 0xE7, 0xFF) : System.Windows.Media.Colors.White),
-            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDD, 0xD6, 0xF0)),
+            Background = fromUser ? ThemeBrush("Accent") : ThemeBrush("Surface"),
+            BorderBrush = fromUser ? ThemeBrush("Accent") : ThemeBrush("Stroke"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(10, 6, 10, 6),
-            Margin = fromUser ? new Thickness(80, 4, 0, 4) : new Thickness(0, 4, 80, 4),
+            CornerRadius = fromUser ? new CornerRadius(16, 16, 4, 16) : new CornerRadius(16, 16, 16, 4),
+            Padding = new Thickness(14, 9, 14, 9),
+            Margin = fromUser ? new Thickness(90, 5, 0, 5) : new Thickness(0, 5, 90, 5),
             HorizontalAlignment = fromUser ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         });
         ChatScroll.ScrollToEnd();
@@ -379,7 +382,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         ChatMessages.Children.Add(new TextBlock
         {
             Text = "· " + (text.Length > 140 ? text[..140] + "…" : text),
-            Foreground = System.Windows.Media.Brushes.Gray, FontSize = 11.5, Margin = new Thickness(6, 0, 0, 0),
+            Foreground = ThemeBrush("TextMuted"), FontSize = 11.5, Margin = new Thickness(8, 0, 0, 2),
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
         ChatScroll.ScrollToEnd();
@@ -406,9 +409,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             }
             _availableUpdate = update;
             UpdateButton.Content = update is null ? "Check for updates" : $"⬆  Update to {update.Tag}";
-            UpdateButton.FontWeight = update is null ? FontWeights.Normal : FontWeights.SemiBold;
-            UpdateButton.Background = update is null ? System.Windows.SystemColors.ControlBrush
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xF8, 0xEE));
+            UpdateButton.Style = (Style)FindResource(update is null ? "GhostButton" : "AccentButton");
             return update;
         }
         catch (Exception ex)
@@ -605,7 +606,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         }
         if (Providers.IsPayPerUse(_config.Provider) && _usage.LimitReached(_config, 0) is { } limit)
         {
-            MessageBox.Show($"Can't start: {limit}. You can change the limits on the Settings tab.", "DeskBot");
+            MessageBox.Show($"Can't start: {limit}. You can change the limits on the Settings page.", "DeskBot");
             return false;
         }
         return true;
@@ -662,7 +663,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         {
             ResultBox.Text = $"Error: {ex.Message}";
             _tray.Notify("DeskBot stopped with an error", Shorten(ex.Message, 200));
-            farewell = "Oops, something went wrong. See the Run tab.";
+            farewell = "Oops, something went wrong. See the Home page.";
         }
         finally
         {
@@ -716,10 +717,8 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         if (mode == DirectionMode.Hidden) return;
 
         var failed = mode == DirectionMode.AfterFailure;
-        DirectionPanel.BorderBrush = new System.Windows.Media.SolidColorBrush(failed
-            ? System.Windows.Media.Color.FromRgb(0xE8, 0x9A, 0x3C) : System.Windows.Media.Color.FromRgb(0xC9, 0xB8, 0xFF));
-        DirectionPanel.Background = new System.Windows.Media.SolidColorBrush(failed
-            ? System.Windows.Media.Color.FromRgb(0xFF, 0xF4, 0xE6) : System.Windows.Media.Color.FromRgb(0xF7, 0xF3, 0xFF));
+        DirectionPanel.BorderBrush = ThemeBrush(failed ? "WarningBorder" : "AccentSoftBorder");
+        DirectionPanel.Background = ThemeBrush(failed ? "WarningSoft" : "AccentSoft");
 
         switch (mode)
         {
@@ -957,7 +956,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         Thread.Sleep(150);
     }
 
-    // ------------------------------------------------------------------ Model tab
+    // ------------------------------------------------------------------ AI model page
 
     // Unsaved model/path text per subscription provider while switching between them.
     private readonly Dictionary<string, (string Model, string Path)> _cliEdits = new();
@@ -1481,22 +1480,22 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
     /// <summary>What is missing before a task can start, or null when ready.</summary>
     private string? SetupProblem() => _config.Provider switch
     {
-        Providers.Anthropic when _secrets.GetAnthropicKey() is null => "Enter your Anthropic API key on the Model tab first.",
-        Providers.OpenRouter when _secrets.Get(SecretStore.OpenRouterKey) is null => "Enter your OpenRouter API key on the Model tab first.",
-        Providers.OpenRouter when string.IsNullOrWhiteSpace(_config.OpenRouterModel) => "Choose an OpenRouter model on the Model tab first.",
-        Providers.Ollama when string.IsNullOrWhiteSpace(_config.OllamaModel) => "Choose an Ollama model on the Model tab first.",
-        Providers.OpenWebUi when _secrets.Get(SecretStore.OpenWebUiKey) is null => "Enter your Open WebUI API key on the Model tab first.",
-        Providers.OpenWebUi when string.IsNullOrWhiteSpace(_config.OpenWebUiModel) => "Choose an Open WebUI model on the Model tab first.",
+        Providers.Anthropic when _secrets.GetAnthropicKey() is null => "Enter your Anthropic API key on the AI model page first.",
+        Providers.OpenRouter when _secrets.Get(SecretStore.OpenRouterKey) is null => "Enter your OpenRouter API key on the AI model page first.",
+        Providers.OpenRouter when string.IsNullOrWhiteSpace(_config.OpenRouterModel) => "Choose an OpenRouter model on the AI model page first.",
+        Providers.Ollama when string.IsNullOrWhiteSpace(_config.OllamaModel) => "Choose an Ollama model on the AI model page first.",
+        Providers.OpenWebUi when _secrets.Get(SecretStore.OpenWebUiKey) is null => "Enter your Open WebUI API key on the AI model page first.",
+        Providers.OpenWebUi when string.IsNullOrWhiteSpace(_config.OpenWebUiModel) => "Choose an Open WebUI model on the AI model page first.",
         Providers.Compat when CompatPresets.Get(_config.CompatPreset).Id != "other" &&
                               _secrets.Get(CompatPresets.KeyName(_config.CompatPreset)) is null =>
-            $"Enter your {CompatPresets.Get(_config.CompatPreset).Name.Split(" — ")[0]} API key on the Model tab first.",
-        Providers.Compat when string.IsNullOrWhiteSpace(_config.CompatModel) => "Choose a model on the Model tab first.",
-        Providers.Codex when CliTools.Locate(CliTools.Codex, _config.CodexPath) is null => "Codex is not installed. Install it on the Model tab first.",
-        Providers.ClaudeCode when CliTools.Locate(CliTools.ClaudeCode, _config.ClaudeCodePath) is null => "Claude Code is not installed. Install it on the Model tab first.",
+            $"Enter your {CompatPresets.Get(_config.CompatPreset).Name.Split(" — ")[0]} API key on the AI model page first.",
+        Providers.Compat when string.IsNullOrWhiteSpace(_config.CompatModel) => "Choose a model on the AI model page first.",
+        Providers.Codex when CliTools.Locate(CliTools.Codex, _config.CodexPath) is null => "Codex is not installed. Install it on the AI model page first.",
+        Providers.ClaudeCode when CliTools.Locate(CliTools.ClaudeCode, _config.ClaudeCodePath) is null => "Claude Code is not installed. Install it on the AI model page first.",
         _ => null,
     };
 
-    // ------------------------------------------------------------------ Memory & docs tab
+    // ------------------------------------------------------------------ Knowledge tab
 
     private void RefreshFiles(bool keepSelection = false)
     {
@@ -1635,7 +1634,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         return true;
     }
 
-    // ------------------------------------------------------------------ Settings tab
+    // ------------------------------------------------------------------ Settings page
 
     private void LoadSettingsTab()
     {
@@ -1775,7 +1774,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
     }
 
     /// <summary>
-    /// Shows what the running task cost so far and the month total, on the Run tab and under the avatar.
+    /// Shows what the running task cost so far and the month total, on the Home page and under the avatar.
     /// Turns orange from 80% of the task or month limit.
     /// </summary>
     private void ShowCosts(decimal taskCost, bool known)
@@ -1936,7 +1935,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         ShowRunOptions();
     }
 
-    // ------------------------------------------------------------------ Run tab: autonomous and administrator mode
+    // ------------------------------------------------------------------ Home page: autonomous and administrator mode
 
     private bool _loadingRunOptions;
 
@@ -1956,8 +1955,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             : _config.RunAsAdmin
                 ? "Windows did not give administrator rights at this start, so DeskBot runs as a normal user. It asks again at the next start."
                 : "DeskBot runs as a normal user. It avoids administrator windows; when a step needs admin rights, it asks you to do that step.";
-        AdminStatusText.Foreground = new System.Windows.Media.SolidColorBrush(elevated
-            ? System.Windows.Media.Color.FromRgb(0xB0, 0x5A, 0x00) : System.Windows.Media.Color.FromRgb(0x55, 0x55, 0x55));
+        AdminStatusText.Foreground = ThemeBrush(elevated ? "Warning" : "TextSecondary");
     }
 
     private void AutonomousCheck_Click(object sender, RoutedEventArgs e)
@@ -1981,7 +1979,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
                 ? SafetyMode.ConfirmEach : _config.SafetyModeBeforeAutonomous;
         }
         _config.Save(_home);
-        LoadSettingsTab();     // the safety-mode choice on the Settings tab follows
+        LoadSettingsTab();     // the safety-mode choice on the Settings page follows
         UpdateModeText();
         if (_runCts is not null)
             AddLog($"{DateTime.Now:HH:mm:ss}  Safety mode changed to {_config.SafetyMode}; it applies from the next action.");
@@ -2054,7 +2052,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         }
     }
 
-    // ------------------------------------------------------------------ Logs tab
+    // ------------------------------------------------------------------ History page
 
     private void RefreshRuns()
     {

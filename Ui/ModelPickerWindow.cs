@@ -175,7 +175,7 @@ internal sealed class ModelPickerWindow : Window
 
     private static ComboBox MinBox()
     {
-        var box = new ComboBox { Width = 64 };
+        var box = new ComboBox { Width = 92 };
         foreach (var label in new[] { "any", "★", "★★", "★★★" }) box.Items.Add(label);
         box.SelectedIndex = 0;
         return box;

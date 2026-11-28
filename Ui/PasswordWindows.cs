@@ -85,7 +85,7 @@ internal sealed class UnlockWindow : Window
     {
         if (MessageBox.Show(this,
                 "Without the password the saved API keys can't be read by anyone, including DeskBot.\n\n" +
-                "Delete the saved keys and start DeskBot without them? You can then enter your keys again on the Model tab " +
+                "Delete the saved keys and start DeskBot without them? You can then enter your keys again on the AI model page " +
                 "(and set a new password in Settings).",
                 "Forgot password", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         _secrets.Reset();

@@ -5,7 +5,7 @@ using DeskBot.Core;
 namespace DeskBot.Agent;
 
 /// <summary>
-/// The Chat tab: a conversation with the bot about itself (its notes, skills, instructions and past runs).
+/// The Chat page: a conversation with the bot about itself (its notes, skills, instructions and past runs).
 /// It has no computer actions at all: the tools are limited to <see cref="BotTools.ChatToolNames"/>, enforced by
 /// the dispatcher. API providers keep the conversation; Codex / Claude Code get the transcript with each message.
 /// </summary>
@@ -80,7 +80,7 @@ public sealed class ChatAssistant
         }
         else
         {
-            // A new provider (changed on the Model tab) starts a new conversation with the history as context.
+            // A new provider (changed on the AI model page) starts a new conversation with the history as context.
             if (_session is null || _sessionProvider != _config.Provider)
             {
                 _session = SessionFactory.Create(_config, _secrets, _config.Provider, null, system, tools, computer: false);
@@ -101,7 +101,7 @@ public sealed class ChatAssistant
         for (var round = 0; round < MaxToolRounds; round++)
         {
             if (Providers.IsPayPerUse(_config.Provider) && _usage.LimitReached(_config, 0) is { } limit)
-                return $"I can't answer right now: {limit} (Settings tab).";
+                return $"I can't answer right now: {limit} (Settings page).";
 
             var turn = await session.SendAsync(ct);
             var estimated = turn.ReportedCostUsd is null;

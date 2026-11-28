@@ -18,7 +18,7 @@ internal static class ClaudeCodeRunner
         ToolPipeServer pipe, RunLog log, Action<string> say, CancellationToken ct, string workName = "claude-code")
     {
         var claude = CliTools.Locate(CliTools.ClaudeCode, config.ClaudeCodePath)
-                     ?? throw new InvalidOperationException("Claude Code is not installed. Install it on the Model tab.");
+                     ?? throw new InvalidOperationException("Claude Code is not installed. Install it on the AI model page.");
 
         var work = RuntimeDir(home, workName);
         var mcpConfig = Path.Combine(work, "mcp.json");
@@ -97,7 +97,7 @@ internal static class ClaudeCodeRunner
             throw new InvalidOperationException(
                 $"Claude Code stopped with an error: {Shorten(detail)}" +
                 (detail.Contains("login", StringComparison.OrdinalIgnoreCase) || detail.Contains("auth", StringComparison.OrdinalIgnoreCase)
-                    ? " — sign in on the Model tab." : ""));
+                    ? " — sign in on the AI model page." : ""));
         }
         return string.IsNullOrWhiteSpace(final) ? "Finished." : final;
     }
@@ -125,7 +125,7 @@ internal static class CodexRunner
         ToolPipeServer pipe, RunLog log, Action<string> say, CancellationToken ct, string workName = "codex")
     {
         var codex = CliTools.Locate(CliTools.Codex, config.CodexPath)
-                    ?? throw new InvalidOperationException("Codex is not installed. Install it on the Model tab.");
+                    ?? throw new InvalidOperationException("Codex is not installed. Install it on the AI model page.");
 
         int loginCode;
         try
@@ -135,10 +135,10 @@ internal static class CodexRunner
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             // QuickAsync's own 30-second limit, not the user's Stop.
-            throw new InvalidOperationException("Codex did not answer within 30 seconds when checking the sign-in. Try 'Check' on the Model tab.");
+            throw new InvalidOperationException("Codex did not answer within 30 seconds when checking the sign-in. Try 'Check' on the AI model page.");
         }
         if (loginCode != 0)
-            throw new InvalidOperationException("Codex is not signed in. Click 'Sign in' on the Model tab and sign in with your ChatGPT account.");
+            throw new InvalidOperationException("Codex is not signed in. Click 'Sign in' on the AI model page and sign in with your ChatGPT account.");
 
         var work = ClaudeCodeRunner.RuntimeDir(home, workName);
         var lastMessageFile = Path.Combine(work, "last-message.txt");

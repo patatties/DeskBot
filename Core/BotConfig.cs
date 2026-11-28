@@ -26,7 +26,7 @@ public sealed class BotConfig
     /// <summary>Effort for the Anthropic API: low | medium | high | xhigh | max</summary>
     public string Effort { get; set; } = "medium";
 
-    /// <summary>OpenRouter model id, e.g. as listed by "Choose model…" on the Model tab.</summary>
+    /// <summary>OpenRouter model id, e.g. as listed by "Choose model…" on the AI model page.</summary>
     public string OpenRouterModel { get; set; } = "";
 
     /// <summary>Address of the Ollama server (runs models on this or another computer).</summary>
@@ -41,7 +41,7 @@ public sealed class BotConfig
 
     /// <summary>
     /// Provider that takes over when the main one fails during a task (anthropic | openrouter | ollama | openwebui;
-    /// empty = no fallback). It uses the key/address saved for it on the Model tab.
+    /// empty = no fallback). It uses the key/address saved for it on the AI model page.
     /// </summary>
     public string FallbackProvider { get; set; } = "";
     /// <summary>Model for the fallback; empty = the model saved for that provider.</summary>
@@ -67,7 +67,7 @@ public sealed class BotConfig
     public string ClaudeCodePath { get; set; } = "";
 
     public SafetyMode SafetyMode { get; set; } = SafetyMode.ConfirmEach;
-    /// <summary>The mode to go back to when "Run autonomously" on the Run tab is switched off again.</summary>
+    /// <summary>The mode to go back to when "Run autonomously" on the Home page is switched off again.</summary>
     public SafetyMode SafetyModeBeforeAutonomous { get; set; } = SafetyMode.ConfirmEach;
 
     /// <summary>
@@ -178,7 +178,7 @@ public sealed class BotConfig
     public int ObserveRawDays { get; set; } = 7;
     /// <summary>Minutes between journal summaries while observing.</summary>
     public int ObserveSummaryMinutes { get; set; } = 15;
-    /// <summary>Provider for the observe summaries; empty = the main provider (Model tab).</summary>
+    /// <summary>Provider for the observe summaries; empty = the main provider (AI model page).</summary>
     public string ObserveProvider { get; set; } = "";
     /// <summary>Model for the observe summaries; empty = the model saved for that provider.</summary>
     public string ObserveModel { get; set; } = "";

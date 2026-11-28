@@ -15,7 +15,7 @@ public sealed record ModelChoice(string Id, string Label)
     public bool Free { get; init; }
 }
 
-/// <summary>Lists the models a provider offers, for the "Choose model…" buttons on the Model tab.</summary>
+/// <summary>Lists the models a provider offers, for the "Choose model…" buttons on the AI model page.</summary>
 internal static class ModelCatalogs
 {
     private const string OpenRouterModelsUrl = "https://openrouter.ai/api/v1/models?input_modalities=image&supported_parameters=tools";

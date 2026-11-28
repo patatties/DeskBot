@@ -1,7 +1,7 @@
 namespace DeskBot.Agent;
 
 /// <summary>
-/// A rough 1–3 star rating of a model for the Model tab, where MORE STARS IS ALWAYS BETTER: Smart (more capable),
+/// A rough 1–3 star rating of a model for the AI model page, where MORE STARS IS ALWAYS BETTER: Smart (more capable),
 /// Fast (quicker) and Price (cheaper: ★★★ = cheapest or free). Estimated from the model family and size and, where known,
 /// its real price. Not a benchmark.
 /// </summary>

@@ -14,7 +14,7 @@ public interface IDeskBotControl
     Task<string?> StopAsync();
     /// <summary>The most recent lines of the Activity list.</summary>
     IReadOnlyList<string> Activity(int lines);
-    /// <summary>A message to DeskBot's chat (no computer actions). Its own conversation, separate from the Chat tab.</summary>
+    /// <summary>A message to DeskBot's chat (no computer actions). Its own conversation, separate from the Chat page.</summary>
     Task<string> ChatAsync(string message, bool reset, CancellationToken ct);
     /// <summary>Waits until no task runs (or the time is up) and returns the status then.</summary>
     Task<DeskBotStatus> WaitUntilIdleAsync(TimeSpan max, CancellationToken ct);

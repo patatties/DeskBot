@@ -13,6 +13,12 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Every DeskBot window gets a title bar in the window color (Windows 11), so it blends with the page.
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
+        {
+            if (sender is Window { WindowStyle: not WindowStyle.None } w)
+                Core.Native.TintTitleBar(new System.Windows.Interop.WindowInteropHelper(w).Handle, 0xF5, 0xF5, 0xFA);
+        }));
         DispatcherUnhandledException += (_, args) =>
         {
             ReportCrash(args.Exception);
@@ -74,7 +80,7 @@ public partial class App : Application
         var startHidden = e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase) || config.StartMinimized;
 
         // "Run DeskBot as administrator" chosen: restart elevated (Windows asks for permission). If the user says no,
-        // DeskBot simply starts as a normal user; the Run tab shows that.
+        // DeskBot simply starts as a normal user; the Home page shows that.
         if (config.RunAsAdmin && !Native.IsSelfElevated)
         {
             if (TryRestart(elevated: true, e.Args.Where(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase))))

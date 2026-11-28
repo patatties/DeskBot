@@ -336,10 +336,10 @@ internal sealed class ChatCompletionsSession : IModelSession
             {
                 var hint = (int)response.StatusCode switch
                 {
-                    401 => $" Check the {endpoint.Name} API key on the Model tab.",
+                    401 => $" Check the {endpoint.Name} API key on the AI model page.",
                     402 => $" Your {endpoint.Name} credit is too low.",
                     403 => " The key may not have access to this model, or its spending limit was reached.",
-                    404 => " Check the address and the model name on the Model tab.",
+                    404 => " Check the address and the model name on the AI model page.",
                     429 => " Rate limit reached; try again in a moment.",
                     _ => "",
                 };

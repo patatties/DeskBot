@@ -43,7 +43,7 @@ internal sealed partial class ObserveSummarizer
     public string ProfilePath => Path.Combine(Dir, "profile.md");
     private string StatePath => Path.Combine(Dir, "state.json");
 
-    /// <summary>Progress lines for the Observe tab.</summary>
+    /// <summary>Progress lines for the Observe page.</summary>
     public event Action<string>? Status;
 
     private sealed class State
@@ -103,7 +103,7 @@ internal sealed partial class ObserveSummarizer
         }
     }
 
-    /// <summary>Updates profile.md and the workflows from one day's journal (today when asked from the Observe tab).</summary>
+    /// <summary>Updates profile.md and the workflows from one day's journal (today when asked from the Observe page).</summary>
     public async Task ReviewAsync(BotConfig config, DateTime day, CancellationToken ct)
     {
         var journalFile = Path.Combine(JournalDir, $"{day:yyyy-MM-dd}.md");
@@ -293,7 +293,7 @@ internal sealed partial class ObserveSummarizer
 
     // ------------------------------------------------------------------ model
 
-    /// <summary>The provider and model for summaries: the Observe tab's choice, or the main ones.</summary>
+    /// <summary>The provider and model for summaries: the Observe page's choice, or the main ones.</summary>
     public static (string Provider, string? Model) ModelFor(BotConfig config) =>
         config.ObserveProvider.Length == 0
             ? (config.Provider, null)
@@ -319,7 +319,7 @@ internal sealed partial class ObserveSummarizer
         }
 
         if (Providers.IsPayPerUse(provider) && _usage.LimitReached(config, 0) is { } limit)
-            throw new InvalidOperationException($"Not summarized: {limit} (Settings tab).");
+            throw new InvalidOperationException($"Not summarized: {limit} (Settings page).");
 
         var session = SessionFactory.Create(config, _secrets, provider, model, system, [], computer: false);
         session.AddUserText(prompt);

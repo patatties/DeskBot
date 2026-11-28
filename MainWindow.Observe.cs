@@ -6,7 +6,7 @@ using DeskBot.Core;
 
 namespace DeskBot;
 
-/// <summary>The Observe tab: observe mode on/off, its settings, the files it writes and a live view of what it records.</summary>
+/// <summary>The Observe page: observe mode on/off, its settings, the files it writes and a live view of what it records.</summary>
 public partial class MainWindow
 {
     private const int ObserveHotkeyId = 0xB08;
@@ -19,7 +19,7 @@ public partial class MainWindow
 
     private static readonly (string Id, string Label)[] ObserveProviderChoices =
     [
-        ("", "Same as the main model (Model tab)"),
+        ("", "Same as the main model (AI model page)"),
         (Providers.Anthropic, Providers.Label(Providers.Anthropic)),
         (Providers.OpenRouter, Providers.Label(Providers.OpenRouter)),
         (Providers.Ollama, Providers.Label(Providers.Ollama) + " — stays on this computer"),
@@ -245,7 +245,8 @@ public partial class MainWindow
             : _recorder!.SuspendedForTask
                 ? "Observing, paused while the DeskBot task runs."
                 : $"Observing: {_recorder.CountToday} events recorded today. {HotkeyHint()}";
-        ObserveStatusText.Foreground = on ? System.Windows.Media.Brushes.DarkRed : System.Windows.Media.Brushes.Black;
+        ObserveStatusText.Foreground = ThemeBrush(on ? "Danger" : "TextPrimary");
+        ObserveToggleButton.Style = (Style)FindResource(on ? "DangerButton" : "AccentButton");
         if (string.IsNullOrEmpty(ObserveSummaryStatus.Text)) ObserveSummaryStatus.Text = summaries;
         ObserveToggleButton.ToolTip = summaries;
     }

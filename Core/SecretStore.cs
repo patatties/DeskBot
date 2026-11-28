@@ -71,7 +71,7 @@ public sealed class SecretStore
         }
         catch (Exception ex) when (ex is CryptographicException or JsonException)
         {
-            LoadWarning = "The saved API key was encrypted on another Windows account or computer and can't be read here. Enter it again on the Model tab.";
+            LoadWarning = "The saved API key was encrypted on another Windows account or computer and can't be read here. Enter it again on the AI model page.";
             _values = new();
         }
     }

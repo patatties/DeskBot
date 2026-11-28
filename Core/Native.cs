@@ -5,6 +5,26 @@ namespace DeskBot.Core;
 /// <summary>Win32 functions used for input, windows and hotkeys. All work without admin rights.</summary>
 internal static partial class Native
 {
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    /// <summary>
+    /// Windows 11: gives the title bar DeskBot's window color (and dark caption text), so it blends with the page instead of
+    /// being a white strip. Older Windows ignores it.
+    /// </summary>
+    public static void TintTitleBar(IntPtr hwnd, byte r, byte g, byte b)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            var color = r | (g << 8) | (b << 16);  // COLORREF 0x00BBGGRR
+            var text = 0x221B1C;
+            DwmSetWindowAttribute(hwnd, 35, ref color, sizeof(int)); // DWMWA_CAPTION_COLOR
+            DwmSetWindowAttribute(hwnd, 36, ref text, sizeof(int));  // DWMWA_TEXT_COLOR
+        }
+        catch { /* no DWM: keep the normal title bar */ }
+    }
+
     public const int INPUT_MOUSE = 0;
     public const int INPUT_KEYBOARD = 1;
 

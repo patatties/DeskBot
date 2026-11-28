@@ -2,7 +2,7 @@ namespace DeskBot.Agent;
 
 /// <summary>
 /// Which models are recommended for DeskBot (seeing the screen, using tools, clicking precisely), per provider.
-/// Shown on the Model tab; recommended models are marked ★ in "Choose model…". Kept to model families where the
+/// Shown on the AI model page; recommended models are marked ★ in "Choose model…". Kept to model families where the
 /// exact names change often, so the advice stays valid when new versions appear.
 /// </summary>
 public static class ModelAdvice

@@ -36,14 +36,14 @@ tools (via MCP). Codex and Claude Code get no shell or file tools of their own f
 Approvals, blocked programs, the stop hotkey, memory, skills and logs work the same for every provider.
 Screenshots use a lot of your subscription allowance, so long tasks can reach the limit quickly.
 
-**Fallback model** (Model tab): when the main model fails during a task (outage, rate limit, no credit, server down),
+**Fallback model** (AI model page): when the main model fails during a task (outage, rate limit, no credit, server down),
 a second provider/model takes over. Conversations can't move between providers, so the fallback starts fresh with the
 task, a list of what was already done and a new screenshot, and continues from there. It uses the key or address
-saved on the Model tab for that provider. Anthropic, OpenRouter, Ollama, Open WebUI and the free tiers can be a fallback.
+saved on the AI model page for that provider. Anthropic, OpenRouter, Ollama, Open WebUI and the free tiers can be a fallback.
 
 ### Recommended models
 
-The Model tab shows a green **Recommended for DeskBot** box for the chosen provider (and free-tier service). In
+The AI model page shows a green **Recommended for DeskBot** box for the chosen provider (and free-tier service). In
 **Choose model…** recommended models are marked ★ and listed first; OpenRouter's `:batch` variants are left out because
 they don't work for live tasks. In short:
 
@@ -99,13 +99,13 @@ While DeskBot is in control, a red banner is shown at the top of the screen.
 
 | Tab | What it does |
 |---|---|
-| Run | Give a task, follow its activity, read the result, pause / resume, give a new direction. |
+| Home | Give a task, follow its activity, read the result, pause / resume, give a new direction. |
 | Chat | Talk with DeskBot about itself without it doing anything on the computer: what it knows, its skills and instructions, why a past task went well or wrong. It can read, correct, merge and clean up its own notes when you ask. It has no screen, mouse or keyboard tools here at all (enforced by DeskBot, not just by the prompt). Works with every provider; costs count toward the spending limits. |
-| Model | Choose the provider and model, store API keys (encrypted for your Windows account), install / sign in to Codex or Claude Code. |
-| Memory & docs | Edit everything the agent knows: instructions, memory and skills in `.bot`. |
+| AI model | Choose the provider and model, store API keys (encrypted for your Windows account), install / sign in to Codex or Claude Code. |
+| Knowledge | Edit everything the agent knows: instructions, memory and skills in `.bot`. |
 | Observe | Observe mode: DeskBot watches how you work (without screenshots, never what you type) and keeps a journal, a profile of how you work and step-by-step workflows in `.bot/observe`. See [Observe mode](#observe-mode). |
 | Settings | Safety mode, blocked programs, stop hotkey, limits, autostart. |
-| Logs | Every run, with its action log and screenshots. |
+| History | Every run, with its action log and screenshots. |
 
 ## The `.bot` folder
 
@@ -181,7 +181,7 @@ repository, a **Check now** button and an optional GitHub token (only needed for
 
 While DeskBot runs it also looks for updates every 4 hours. The button at the bottom right of the window then reads
 **Update to vX**. Clicking it installs the update in place and restarts DeskBot. When a task is running, it stops after
-its current action, DeskBot updates and restarts, and a green bar at the top of the Run tab shows the interrupted task
+its current action, DeskBot updates and restarts, and a green bar at the top of the Home page shows the interrupted task
 with **▶ Resume now** and **Don't resume**. Without a click it resumes by itself after 15 seconds. The new version gets
 the task plus a list of what was already done, takes a fresh look at the screen and goes on from there. If the update
 fails, the task continues right away in the current version.
@@ -209,7 +209,7 @@ rights needed. Both share one port and one token.
   (`Authorization: Bearer …`, stored encrypted in `secrets.dat`, "New token" makes a new one), and requests from web pages
   (with an `Origin` header) are refused, so a website can't drive DeskBot. Tasks started this way follow the same safety
   mode, blocked programs and approval pop-ups, which appear on this screen. Only one task runs at a time.
-  The Settings tab shows ready-to-copy connection details.
+  The Settings page shows ready-to-copy connection details.
 
 ### Web browser
 
@@ -245,7 +245,7 @@ Claude's computer tool assumes the screen size declared at the start.
 
 ### Pause and resume
 
-Click the avatar (or **Pause** on the Run tab, or the tray menu) to pause. The agent finishes the action it is doing,
+Click the avatar (or **Pause** on the Home page, or the tray menu) to pause. The agent finishes the action it is doing,
 then waits and makes no model calls. The DeskBot window opens with a **Resume** button. After resuming, the agent
 first looks at the screen again, because you may have changed things.
 
@@ -307,7 +307,7 @@ Stronger vision models (Claude, GPT, Gemini) aim far better than small or "flash
 
 ### Thoroughness: looking around before acting
 
-Small, fast models tend to act on the first thing they see. **Thoroughness** on the Run tab sets how much the agent
+Small, fast models tend to act on the first thing they see. **Thoroughness** on the Home page sets how much the agent
 looks around first:
 
 - **Quick**: acts on what is visible (cheapest).
@@ -344,7 +344,7 @@ in both modes.
 
 Every 100 steps (actions: clicks, typing, screenshots, questions) DeskBot asks whether the agent may continue
 with another 100. It asks every time the count is reached; **Stop task** ends the task. The number is set on the
-Settings tab ("Ask to continue every … steps") and applies to all providers, including Codex and Claude Code.
+Settings page ("Ask to continue every … steps") and applies to all providers, including Codex and Claude Code.
 Set it to **0** to never be asked: the agent then keeps going until the task is done, you pause or stop it, or a
 spending limit is reached. With a subscription (no spending limits) only you can stop it, so keep the stop hotkey in mind.
 
@@ -385,7 +385,7 @@ Windows has only one mouse pointer, so the agent and you share it. With **Share 
 ### Spending limits
 
 DeskBot records the cost of every model call in `.bot\usage\usage-yyyy-MM.jsonl` and checks three limits
-(Settings tab, in US dollars, 0 = no limit) before every step:
+(Settings page, in US dollars, 0 = no limit) before every step:
 
 | Limit | Default |
 |---|---|
@@ -395,7 +395,7 @@ DeskBot records the cost of every model call in `.bot\usage\usage-yyyy-MM.jsonl`
 
 When a limit is reached the task stops, and new tasks can't start until the limit is raised or the day/month changes.
 One step can go slightly over. OpenRouter costs are exact (reported by OpenRouter); Anthropic costs are estimated
-from list prices. The Run tab shows the cost of the running task, and today's and this month's totals.
+from list prices. The Home page shows the cost of the running task, and today's and this month's totals.
 Under the avatar a small label shows the cost of this task and the total for this month at a glance; it turns
 orange from 80% of the task or month limit.
 Subscriptions (Codex, Claude Code) cost nothing per step and are not counted. Ollama runs locally and costs $0.
@@ -403,7 +403,7 @@ Open WebUI does not always report costs; then the label says "Cost not reported"
 
 ### Observe mode
 
-Observe mode (the Observe tab, or Ctrl+Alt+O) lets DeskBot watch how you work, so it can later do your productive
+Observe mode (the Observe page, or Ctrl+Alt+O) lets DeskBot watch how you work, so it can later do your productive
 work the way you do it. It uses no screenshots. Through Windows UI Automation it records:
 
 - which window is in front, and in a browser the web address (without the part after `?` or `#`);

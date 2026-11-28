@@ -256,7 +256,7 @@ internal sealed class ContinueWindow : Window
         });
         root.Children.Add(new TextBlock
         {
-            Text = $"Continue with another {more} steps? Check the Activity list on the Run tab if you want to see what it did so far.",
+            Text = $"Continue with another {more} steps? Check the Activity list on the Home page if you want to see what it did so far.",
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 12),
         });

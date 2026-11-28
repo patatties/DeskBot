@@ -76,7 +76,7 @@ public sealed class BotHome
         if (!File.Exists(path)) File.WriteAllText(path, content, new UTF8Encoding(false));
     }
 
-    /// <summary>All editable text files in .bot (relative paths), for the Memory &amp; docs tab.</summary>
+    /// <summary>All editable text files in .bot (relative paths), for the Knowledge tab.</summary>
     public IEnumerable<string> ListEditableFiles()
     {
         var files = new List<string>();

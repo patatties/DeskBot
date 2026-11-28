@@ -46,7 +46,7 @@ public interface IAgentHost
 }
 
 /// <summary>
-/// Runs one task with the provider chosen on the Model tab:
+/// Runs one task with the provider chosen on the AI model page:
 /// <list type="bullet">
 /// <item>Anthropic API / OpenRouter API: DeskBot runs the loop itself (model → actions → results → model).</item>
 /// <item>Codex / Claude Code: the official program runs the loop with the user's subscription, and calls
@@ -317,7 +317,7 @@ public sealed class AgentRunner
             // Spending limits are checked before every model call.
             if (_usage.LimitReached(_config, taskCost) is { } reached)
             {
-                var msg = $"Stopped: {reached} (Settings tab). Spent on this task: {UsageTracker.Money(taskCost)}.";
+                var msg = $"Stopped: {reached} (Settings page). Spent on this task: {UsageTracker.Money(taskCost)}.";
                 log.Write(msg);
                 return msg;
             }
