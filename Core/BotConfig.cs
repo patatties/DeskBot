@@ -166,8 +166,34 @@ public sealed class BotConfig
 
     [JsonIgnore] public bool EffectiveSaveScreenshots => SaveScreenshots && !PrivacyMode;
     [JsonIgnore] public int EffectiveRetentionDays => PrivacyMode ? 1 : LogRetentionDays;
+    /// <summary>Days observe mode keeps its raw events: 1 in privacy mode.</summary>
+    [JsonIgnore] public int EffectiveObserveRawDays => PrivacyMode ? 1 : ObserveRawDays;
     /// <summary>Global emergency stop, e.g. "Ctrl+Alt+Escape" or "Ctrl+Shift+F12".</summary>
     public string StopHotkey { get; set; } = "Ctrl+Alt+Escape";
+    /// <summary>Observe mode: start watching what the user does as soon as DeskBot starts.</summary>
+    public bool ObserveAutoStart { get; set; } = false;
+    /// <summary>Global hotkey that switches observe mode on and off.</summary>
+    public string ObserveHotkey { get; set; } = "Ctrl+Alt+O";
+    /// <summary>Days the raw observe events (.bot/observe/raw) are kept; the journal, workflows and profile stay.</summary>
+    public int ObserveRawDays { get; set; } = 7;
+    /// <summary>Minutes between journal summaries while observing.</summary>
+    public int ObserveSummaryMinutes { get; set; } = 15;
+    /// <summary>Provider for the observe summaries; empty = the main provider (Model tab).</summary>
+    public string ObserveProvider { get; set; } = "";
+    /// <summary>Model for the observe summaries; empty = the model saved for that provider.</summary>
+    public string ObserveModel { get; set; } = "";
+    /// <summary>Programs (process names) observe mode never records.</summary>
+    public List<string> ObserveExcludedProcesses { get; set; } =
+    [
+        "KeePass", "KeePassXC", "1Password", "Bitwarden", "LastPass", "Dashlane", "Proton Pass", "CredentialUIBroker", "LogonUI",
+    ];
+    /// <summary>Windows whose title contains one of these words are never recorded (banking, health…).</summary>
+    public List<string> ObserveExcludedTitleWords { get; set; } =
+    [
+        "bankieren", "internetbankieren", "online banking", "mijn ing", "rabobank", "abn amro", "bunq", "triodos", "knab",
+        "digid", "mijngezondheid", "patiëntenportaal", "wachtwoord", "password",
+    ];
+
     /// <summary>Upper limit on the size of all instructions/memory/skills given to the agent.</summary>
     public int MaxKnowledgeChars { get; set; } = 200_000;
 
@@ -255,6 +281,13 @@ public sealed class BotConfig
         if (string.IsNullOrWhiteSpace(Model)) Model = "claude-opus-5-5";
         if (string.IsNullOrWhiteSpace(Effort)) Effort = "medium";
         if (string.IsNullOrWhiteSpace(StopHotkey)) StopHotkey = "Ctrl+Alt+Escape";
+        ObserveHotkey = (ObserveHotkey ?? "").Trim();
+        ObserveRawDays = Math.Clamp(ObserveRawDays, 1, 365);
+        ObserveSummaryMinutes = Math.Clamp(ObserveSummaryMinutes, 5, 240);
+        ObserveProvider = (ObserveProvider ?? "").Trim();
+        ObserveModel = (ObserveModel ?? "").Trim();
+        ObserveExcludedProcesses ??= [];
+        ObserveExcludedTitleWords ??= [];
     }
 
     /// <summary>Trims spaces and a trailing slash; adds http:// when no scheme was typed.</summary>

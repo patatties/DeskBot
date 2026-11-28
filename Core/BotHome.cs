@@ -22,6 +22,11 @@ public sealed class BotHome
     public string MemoryDir => Path.Combine(Root, "memory");
     public string SkillsDir => Path.Combine(Root, "skills");
     public string LogsDir => Path.Combine(Root, "logs");
+    /// <summary>
+    /// Observe mode: what DeskBot saw the user do (raw events, journal, workflows, profile). Deliberately not one of
+    /// the <see cref="KnowledgeFolders"/>: nothing here reaches the agent's prompt until the user moves it there.
+    /// </summary>
+    public string ObserveDir => Path.Combine(Root, "observe");
 
     /// <summary>Folders whose Markdown files are loaded into the agent's prompt.</summary>
     public IReadOnlyList<(string Title, string Dir)> KnowledgeFolders =>

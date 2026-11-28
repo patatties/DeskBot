@@ -145,7 +145,7 @@ public sealed class ChatAssistant
     }
 
     /// <summary>The chat never shows dialogs, moves the pointer or touches the avatar.</summary>
-    private sealed class NullHost : IAgentHost
+    internal sealed class NullHost : IAgentHost
     {
         public Task<Approval> ApproveAsync(string description, byte[]? screenshotPng, (double X, double Y)? targetInShot) =>
             Task.FromResult(Approval.Deny);

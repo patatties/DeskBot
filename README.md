@@ -103,6 +103,7 @@ While DeskBot is in control, a red banner is shown at the top of the screen.
 | Chat | Talk with DeskBot about itself without it doing anything on the computer: what it knows, its skills and instructions, why a past task went well or wrong. It can read, correct, merge and clean up its own notes when you ask. It has no screen, mouse or keyboard tools here at all (enforced by DeskBot, not just by the prompt). Works with every provider; costs count toward the spending limits. |
 | Model | Choose the provider and model, store API keys (encrypted for your Windows account), install / sign in to Codex or Claude Code. |
 | Memory & docs | Edit everything the agent knows: instructions, memory and skills in `.bot`. |
+| Observe | Observe mode: DeskBot watches how you work (without screenshots, never what you type) and keeps a journal, a profile of how you work and step-by-step workflows in `.bot/observe`. See [Observe mode](#observe-mode). |
 | Settings | Safety mode, blocked programs, stop hotkey, limits, autostart. |
 | Logs | Every run, with its action log and screenshots. |
 
@@ -116,6 +117,7 @@ While DeskBot is in control, a red banner is shown at the top of the screen.
 | `memory/*.md` | Facts about you and your apps. The agent adds notes here when it learns something. |
 | `skills/*.md` | Procedures that worked. The agent saves new ones and reuses them. |
 | `logs/` | One folder per run: `run.log` and screenshots. Removed after 14 days by default. |
+| `observe/` | Observe mode: `raw/` events (kept 7 days), `journal/`, `workflows/` and `profile.md`. Not given to the agent. |
 
 Files whose name starts with `_` are not given to the agent. Copy `DeskBot.exe` together
 with `.bot` to move a bot; on another PC or account, enter the API key again.
@@ -398,6 +400,26 @@ Under the avatar a small label shows the cost of this task and the total for thi
 orange from 80% of the task or month limit.
 Subscriptions (Codex, Claude Code) cost nothing per step and are not counted. Ollama runs locally and costs $0.
 Open WebUI does not always report costs; then the label says "Cost not reported".
+
+### Observe mode
+
+Observe mode (the Observe tab, or Ctrl+Alt+O) lets DeskBot watch how you work, so it can later do your productive
+work the way you do it. It uses no screenshots. Through Windows UI Automation it records:
+
+- which window is in front, and in a browser the web address (without the part after `?` or `#`);
+- what you click: the name of the button, link, tab or list item;
+- where you type and how much ("typed ~120 characters in Subject"), never what you type;
+- keyboard shortcuts (Ctrl+C, Ctrl+S, Alt+Tab …) and keys such as Enter and F5.
+
+Never recorded: password fields, private / incognito browser windows, the programs and title words you exclude
+(password managers and banking by default), DeskBot itself, and anything while a DeskBot task runs. A red
+"● Observing" in the status bar shows when it is on.
+
+The raw events stay on your computer in `.bot/observe/raw` for 7 days. Every 15 minutes a model (by default the
+main one; a cheap one such as Haiku is enough, Ollama keeps everything local) turns the new events into
+`journal/yyyy-MM-dd.md`. Once a day it updates `profile.md` (how you work) and `workflows/*.md` (work you repeat,
+step by step). For that, the event lines (window titles, button names, addresses) go to the chosen provider.
+Nothing in `observe/` is given to the agent yet: reviewing and approving workflows as skills comes in a next version.
 
 ## License and disclaimer
 

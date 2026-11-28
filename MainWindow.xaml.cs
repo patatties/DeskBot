@@ -67,6 +67,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         LoadSettingsTab();
         RefreshFiles();
         RefreshRuns();
+        InitObserve();
         UpdateModeText();
         UpdateSpendText();
         VersionText.Text = $"DeskBot v{Updater.CurrentVersion}";
@@ -854,6 +855,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         }
         TaskBox.IsReadOnly = running;
         _tray.SetRunning(running);
+        SetObserveSuspended(running);
         StatusText.Text = running ? $"Running… press {_config.StopHotkey} to stop." : $"Ready. Data folder: {_home.Root}";
     }
 
@@ -1563,6 +1565,9 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             LoadModelTab();
             LoadSettingsTab();
             RegisterStopHotkey();
+            LoadObserveSettings();
+            RegisterObserveHotkey();
+            UpdateObserveUi();
             UpdateModeText();
             // Everything that kept the old settings object gets the new one.
             _chat.UseConfig(_config);
@@ -2098,6 +2103,11 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
             StopRun();
             handled = true;
         }
+        else if (msg == Native.WM_HOTKEY && wParam.ToInt32() == ObserveHotkeyId)
+        {
+            ToggleObserving();
+            handled = true;
+        }
         return IntPtr.Zero;
     }
 
@@ -2153,6 +2163,7 @@ public partial class MainWindow : Window, IAgentHost, Api.IDeskBotControl
         _pointer.Close();
         _avatar.Close();
         UserActivityMonitor.Instance.Dispose();
+        ShutdownObserve();
         _tray.Dispose();
         Application.Current.Shutdown();
     }

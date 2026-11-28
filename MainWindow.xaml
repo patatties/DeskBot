@@ -9,6 +9,9 @@
         <Border DockPanel.Dock="Bottom" Background="#F2F2F2" BorderBrush="#DDD" BorderThickness="0,1,0,0" Padding="10,4">
             <DockPanel>
                 <TextBlock x:Name="HotkeyText" DockPanel.Dock="Right" Foreground="#555" VerticalAlignment="Center" />
+                <TextBlock x:Name="ObserveIndicator" DockPanel.Dock="Right" Text="● Observing" Foreground="#C62828" FontWeight="SemiBold"
+                           VerticalAlignment="Center" Margin="0,0,14,0" Visibility="Collapsed" Cursor="Hand"
+                           MouseLeftButtonUp="ObserveIndicator_Click" ToolTip="DeskBot is watching how you work. Click to open the Observe tab." />
                 <Button x:Name="UpdateButton" DockPanel.Dock="Right" Content="Check for updates" Click="UpdateNow_Click"
                         Padding="8,1" Margin="0,0,12,0" MinWidth="0" FontSize="12"
                         ToolTip="Look for a new DeskBot version on GitHub and install it in place" />
@@ -337,6 +340,96 @@
                                  FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto"
                                  TextChanged="EditorBox_TextChanged" IsEnabled="False" />
                     </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- ============ OBSERVE ============ -->
+            <TabItem x:Name="ObserveTab" Header="  Observe  ">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="360" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"
+                                       Text="Observe mode watches how you work, so DeskBot can learn to do your work the way you do it. It records windows, web addresses, what you click and where you type, without screenshots. It never records what you type." />
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,6">
+                                <Button x:Name="ObserveToggleButton" Content="Start observing" Click="ObserveToggle_Click" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <TextBlock x:Name="ObserveStatusText" TextWrapping="Wrap" FontWeight="SemiBold" />
+                            <TextBlock x:Name="ObserveSummaryStatus" Style="{StaticResource Hint}" />
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button Content="Summarize now" Click="ObserveSummarize_Click" Margin="0,0,6,6" MinWidth="0"
+                                        ToolTip="Write the journal for everything recorded since the last summary" />
+                                <Button Content="Update profile &amp; workflows" Click="ObserveReview_Click" Margin="0,0,6,6" MinWidth="0"
+                                        ToolTip="Normally done once a day for the previous day; this does it now from today's journal" />
+                                <Button Content="Open folder" Click="ObserveOpenFolder_Click" Margin="0,0,6,6" MinWidth="0" />
+                            </WrapPanel>
+                            <GroupBox Header="Settings" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <CheckBox x:Name="ObserveAutoStartCheck" Content="Start observing when DeskBot starts" Margin="0,2" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                        <TextBlock Text="On / off hotkey" VerticalAlignment="Center" Width="150" />
+                                        <TextBox x:Name="ObserveHotkeyBox" Width="150" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                        <TextBlock Text="Write the journal every" VerticalAlignment="Center" Width="150" />
+                                        <TextBox x:Name="ObserveMinutesBox" Width="50" />
+                                        <TextBlock Text="minutes" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                        <TextBlock Text="Keep raw events" VerticalAlignment="Center" Width="150" />
+                                        <TextBox x:Name="ObserveRawDaysBox" Width="50" />
+                                        <TextBlock Text="days" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                    <TextBlock Text="Model for the summaries" Margin="0,8,0,2" />
+                                    <ComboBox x:Name="ObserveProviderBox" Width="300" HorizontalAlignment="Left" />
+                                    <TextBox x:Name="ObserveModelBox" Width="300" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                             ToolTip="Empty = the model saved for that provider on the Model tab. A cheap model is enough, e.g. claude-haiku-5-5." />
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="The event lines (window titles, button names, web addresses) go to this provider to be summarized. Choose Ollama to keep everything on your own computer." />
+                                    <TextBlock Text="Never record these programs (process names, one per line)" Margin="0,8,0,2" />
+                                    <TextBox x:Name="ObserveExcludedBox" Height="90" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
+                                    <TextBlock Text="Never record windows whose title contains (one per line)" Margin="0,8,0,2" />
+                                    <TextBox x:Name="ObserveTitleWordsBox" Height="90" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="Always skipped as well: password fields, private / incognito browser windows, DeskBot itself, and everything while a DeskBot task runs." />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="Save" Click="ObserveSave_Click" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="ObserveSaveResult" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </GroupBox>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="8" />
+                            <RowDefinition Height="200" />
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="210" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <DockPanel Grid.Column="0">
+                                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,4"
+                                           Text="Journal, profile and workflows. Not given to the agent yet: approving them comes in a next version." />
+                                <Button DockPanel.Dock="Bottom" Content="Refresh" Click="ObserveRefresh_Click" Margin="0,6,0,0" HorizontalAlignment="Left" />
+                                <ListBox x:Name="ObserveFilesList" SelectionChanged="ObserveFilesList_SelectionChanged" />
+                            </DockPanel>
+                            <TextBox Grid.Column="2" x:Name="ObserveViewer" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12.5"
+                                     VerticalScrollBarVisibility="Auto" />
+                        </Grid>
+                        <DockPanel Grid.Row="2">
+                            <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Margin="0,0,0,4" Text="Live: what DeskBot records" />
+                            <ListBox x:Name="ObserveLiveList" FontFamily="Consolas" FontSize="11.5" />
+                        </DockPanel>
+                    </Grid>
                 </Grid>
             </TabItem>
 

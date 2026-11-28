@@ -118,6 +118,19 @@ internal sealed partial class PrivateBrowserGuard
     /// "Example Domain - Google Chrome (Incognito)". Both are set by the browser, and the marker
     /// must come after the browser's own name, so a web page can't fake it.
     /// </summary>
+    /// <summary>
+    /// For observe mode, which must rather skip too much than too little: any private-mode marker counts, also
+    /// Edge's "InPrivate" that a page title could imitate (the worst case is a normal window left unrecorded).
+    /// </summary>
+    public static bool LooksPrivate(IntPtr hwnd)
+    {
+        var title = Clean(Native.WindowTitle(hwnd));
+        return title.Contains("InPrivate", StringComparison.OrdinalIgnoreCase) ||
+               title.Contains("Incognito", StringComparison.OrdinalIgnoreCase) ||
+               title.Contains("Private Browsing", StringComparison.OrdinalIgnoreCase) ||
+               TitleProvesPrivate(hwnd);
+    }
+
     private static bool TitleProvesPrivate(IntPtr hwnd) =>
         PrivateTitle().IsMatch(Clean(Native.WindowTitle(hwnd))) || BrowserUiProvesPrivate(hwnd);
 
