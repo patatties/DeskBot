@@ -44,7 +44,7 @@ internal static class ModelCatalogs
             if (string.IsNullOrEmpty(id) || id.EndsWith(":batch", StringComparison.OrdinalIgnoreCase)) continue; // batch = slow bulk jobs, not live tasks
             list.Add(new(id, $"{id}  —  {Price(m?["pricing"]?["prompt"])} in / {Price(m?["pricing"]?["completion"])} out per M tokens")
             {
-                Rating = ModelRating.Estimate(id, PerMillion(m?["pricing"]?["prompt"])),
+                Rating = ModelRating.Estimate(id, PerMillion(m?["pricing"]?["prompt"]), description: m?["description"]?.GetValue<string>()),
                 Free = id.EndsWith(":free", StringComparison.OrdinalIgnoreCase) || PerMillion(m?["pricing"]?["prompt"]) == 0,
             });
         }

@@ -15,19 +15,21 @@ public sealed class ModelRow
     public required string Details { get; init; }
     public bool Recommended { get; init; }
     public bool Free { get; init; }
+    public int ComputerUse { get; init; }
     public int Smart { get; init; }
     public int Fast { get; init; }
     public int Price { get; init; }
     public string RecommendedMark => Recommended ? "★" : "";
+    public string ComputerUseStars => ModelRating.Stars(ComputerUse);
     public string SmartStars => ModelRating.Stars(Smart);
     public string FastStars => ModelRating.Stars(Fast);
     public string PriceStars => ModelRating.Stars(Price);
     /// <summary>All stars together, to sort on an overall score.</summary>
-    public int Total => Smart + Fast + Price;
+    public int Total => ComputerUse + Smart + Fast + Price;
 }
 
 /// <summary>
-/// Choose a model from a table you can sort (click a column) and filter: search text, minimum stars for Smart / Fast /
+/// Choose a model from a table you can sort (click a column) and filter: search text, minimum stars for Computer use / Smart / Fast /
 /// Price, recommended only and free only. More stars is always better (Price ★★★ = cheapest).
 /// </summary>
 internal sealed class ModelPickerWindow : Window
@@ -41,7 +43,7 @@ internal sealed class ModelPickerWindow : Window
         CanUserResizeRows = false, CanUserReorderColumns = false,
     };
     private readonly TextBox _search = new() { Width = 220, VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly ComboBox _minSmart = MinBox(), _minFast = MinBox(), _minPrice = MinBox();
+    private readonly ComboBox _minUse = MinBox(), _minSmart = MinBox(), _minFast = MinBox(), _minPrice = MinBox();
     private readonly CheckBox _recommendedOnly = new() { Content = "Recommended only", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly CheckBox _freeOnly = new() { Content = "Free only", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly TextBlock _count = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray };
@@ -56,7 +58,7 @@ internal sealed class ModelPickerWindow : Window
     public ModelPickerWindow(string title, IEnumerable<ModelChoice> models, Func<string, bool> isRecommended, string? current)
     {
         Title = $"Choose a model — {title}";
-        Width = 980;
+        Width = 1060;
         Height = 640;
         MinWidth = 700;
         MinHeight = 400;
@@ -70,20 +72,23 @@ internal sealed class ModelPickerWindow : Window
             Details = DetailsOf(m),
             Recommended = isRecommended(m.Id),
             Free = m.Free,
+            ComputerUse = m.Rating?.ComputerUse ?? 2,
             Smart = m.Rating?.Smart ?? 2,
             Fast = m.Rating?.Fast ?? 2,
             Price = m.Rating?.Price ?? 2,
         }).ToList();
 
         _view = new ListCollectionView(rows) { Filter = o => Matches((ModelRow)o) };
-        // Default order: recommended first, then the smartest, then the fastest.
+        // Default order: recommended first, then best at computer use, then the smartest, then the fastest.
         _view.SortDescriptions.Add(new SortDescription(nameof(ModelRow.Recommended), ListSortDirection.Descending));
+        _view.SortDescriptions.Add(new SortDescription(nameof(ModelRow.ComputerUse), ListSortDirection.Descending));
         _view.SortDescriptions.Add(new SortDescription(nameof(ModelRow.Smart), ListSortDirection.Descending));
         _view.SortDescriptions.Add(new SortDescription(nameof(ModelRow.Fast), ListSortDirection.Descending));
         _grid.ItemsSource = _view;
 
         AddColumn("★", nameof(ModelRow.RecommendedMark), nameof(ModelRow.Recommended), 34, "Recommended for DeskBot", Brushes.DarkGoldenrod);
         AddColumn("Model", nameof(ModelRow.Id), nameof(ModelRow.Id), 320, null, null);
+        AddColumn("Computer use", nameof(ModelRow.ComputerUseStars), nameof(ModelRow.ComputerUse), 96, "Made for operating a computer: reading screenshots and clicking precisely", Brushes.SeaGreen);
         AddColumn("Smart", nameof(ModelRow.SmartStars), nameof(ModelRow.Smart), 70, "More capable", Brushes.DarkOrange);
         AddColumn("Fast", nameof(ModelRow.FastStars), nameof(ModelRow.Fast), 70, "Quicker answers", Brushes.DarkOrange);
         AddColumn("Price", nameof(ModelRow.PriceStars), nameof(ModelRow.Price), 70, "Cheaper (★★★ = cheapest or free)", Brushes.DarkOrange);
@@ -94,7 +99,7 @@ internal sealed class ModelPickerWindow : Window
         var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
         filters.Children.Add(new TextBlock { Text = "Search", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
         filters.Children.Add(_search);
-        foreach (var (label, box) in new[] { ("Smart", _minSmart), ("Fast", _minFast), ("Price", _minPrice) })
+        foreach (var (label, box) in new[] { ("Computer use", _minUse), ("Smart", _minSmart), ("Fast", _minFast), ("Price", _minPrice) })
         {
             filters.Children.Add(new TextBlock { Text = $"{label} at least", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 6, 0) });
             filters.Children.Add(box);
@@ -108,7 +113,7 @@ internal sealed class ModelPickerWindow : Window
 
         var legend = new TextBlock
         {
-            Text = "More stars is better. Smart = more capable, Fast = quicker, Price = cheaper (★★★ = cheapest or free). " +
+            Text = "More stars is better. Computer use = made for reading screenshots and clicking (★★★ = trained for it), Smart = more capable, Fast = quicker, Price = cheaper (★★★ = cheapest or free). " +
                    "Click a column header to sort. Stars are rough estimates from the model family, size and list price.",
             TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, FontSize = 12, Margin = new Thickness(0, 0, 0, 8),
         };
@@ -181,7 +186,7 @@ internal sealed class ModelPickerWindow : Window
         var text = _search.Text.Trim();
         if (text.Length > 0 && !r.Id.Contains(text, StringComparison.OrdinalIgnoreCase) &&
             !r.Details.Contains(text, StringComparison.OrdinalIgnoreCase)) return false;
-        if (r.Smart < _minSmart.SelectedIndex || r.Fast < _minFast.SelectedIndex || r.Price < _minPrice.SelectedIndex) return false;
+        if (r.ComputerUse < _minUse.SelectedIndex || r.Smart < _minSmart.SelectedIndex || r.Fast < _minFast.SelectedIndex || r.Price < _minPrice.SelectedIndex) return false;
         if (_recommendedOnly.IsChecked == true && !r.Recommended) return false;
         if (_freeOnly.IsChecked == true && !r.Free) return false;
         return true;
