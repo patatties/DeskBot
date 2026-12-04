@@ -20,8 +20,8 @@
     <StartupObject>DeskBot.Program</StartupObject>
     <Version>0.13.0</Version>
     <Product>DeskBot</Product>
-    <Copyright>Copyright 2026 patatties. Licensed under the Apache License 2.0.</Copyright>
-    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <Copyright>Copyright 2026 patatties. Licensed under the MIT License.</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Description>Desktop agent that sees the screen and uses mouse and keyboard.</Description>
 
     <!-- One standalone .exe: no .NET install needed on the target computer. -->

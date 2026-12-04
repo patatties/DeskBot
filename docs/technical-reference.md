@@ -5,7 +5,7 @@ This document preserves the detailed setup, model, safety, integration and build
 > ⚠️ **Experimental software. No warranty of any kind.** DeskBot lets an AI control your real mouse and keyboard and
 > sends screenshots of your screen to an AI provider. It can make mistakes that cannot be undone. It is not guaranteed
 > to be safe, reliable or sensible to use: use it entirely at your own risk, keep watching it while it works, and don't
-> use it where mistakes could cause harm. Provided "AS IS" under the [Apache License 2.0](../LICENSE). At the first start,
+> use it where mistakes could cause harm. Provided "AS IS" under the [MIT License](../LICENSE). At the first start,
 > DeskBot asks you to confirm each of these points.
 
 A Windows program that lets an AI operate your computer: it sees the screen,
@@ -425,10 +425,10 @@ Nothing in `observe/` is given to the agent yet: reviewing and approving workflo
 
 ## License and disclaimer
 
-DeskBot is licensed under the [Apache License, Version 2.0](../LICENSE). Copyright 2026 patatties (see [NOTICE](../NOTICE)).
+DeskBot's original code and documentation are licensed under [MIT](../LICENSE). Copyright 2026 patatties (see [NOTICE](../NOTICE)). Previously distributed Apache-2.0 versions retain the permissions already granted under that license; third-party dependencies keep their own terms.
 
-It is experimental software, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
-express or implied (sections 7 and 8 of the license). You are responsible for how you use it, for what it does on your
+It is experimental software, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, either
+express or implied (see the disclaimer in the MIT license). You are responsible for how you use it, for what it does on your
 computer, and for any costs of the AI providers you connect.
 
 ## Building (only needed to make a new DeskBot.exe)

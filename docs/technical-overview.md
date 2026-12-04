@@ -26,4 +26,4 @@ The application can expose a local REST API and MCP server for other software on
 
 ## Builds and updates
 
-Published Windows executables are available from [GitHub Releases](https://github.com/patatties/DeskBot/releases). DeskBot can check for updates and verify a release checksum before replacing itself; the [detailed reference](technical-reference.md#updates) describes the update path and its limitations. The repository is licensed under [Apache 2.0](../LICENSE). Check the current release and reference for installation requirements before using a build.
+Published Windows executables are available from [GitHub Releases](https://github.com/patatties/DeskBot/releases). DeskBot can check for updates and verify a release checksum before replacing itself; the [detailed reference](technical-reference.md#updates) describes the update path and its limitations. The original project code is licensed under [MIT](../LICENSE); third-party dependencies keep their own terms (see [NOTICE](../NOTICE)). Check the current release and reference for installation requirements before using a build.

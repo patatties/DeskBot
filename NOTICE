@@ -1,5 +1,7 @@
 DeskBot
 Copyright 2026 patatties
 
-This product is licensed under the Apache License, Version 2.0 (see LICENSE).
-It is experimental software, provided "AS IS", without warranties or conditions of any kind.
+Original project code and documentation are licensed under the MIT License (see LICENSE).
+Previously distributed Apache-2.0 versions retain the permissions already granted under that license; this change does not revoke them.
+Third-party packages, including the Anthropic NuGet dependency, retain their own licenses and copyright notices. Check their exact versions and terms when distributing builds.
+It is experimental software, provided "AS IS", without warranties of any kind.

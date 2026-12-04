@@ -130,7 +130,7 @@ internal sealed class DisclaimerWindow : Window
         ("Costs are my responsibility.",
          "AI providers can charge for every step. I am responsible for all costs; spending limits in DeskBot are a help, not a guarantee."),
         ("There is no warranty and no liability.",
-         "DeskBot is provided \"AS IS\", without warranties or conditions of any kind, under the Apache License 2.0. The author is not " +
+         "DeskBot is provided \"AS IS\", without warranties or conditions of any kind, under the MIT License. The author is not " +
          "liable for any damage, data loss, costs or other consequences of using it."),
         ("I use it entirely at my own risk.",
          "I decide myself whether DeskBot is safe and sensible to use for what I want, and I accept all risks of using it."),

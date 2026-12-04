@@ -39,4 +39,4 @@ DeskBot works in your user session, so it can touch things that you can touch. T
 - [Short technical overview](docs/technical-overview.md) — the architecture and data-flow version.
 - [Releases](https://github.com/patatties/DeskBot/releases) and [issues](https://github.com/patatties/DeskBot/issues).
 
-DeskBot is licensed under [Apache 2.0](LICENSE). The banner above is an original AI-generated illustration, not a screenshot of the application.
+DeskBot's original code and documentation are licensed under [MIT](LICENSE). Third-party dependencies retain their own licenses (see [NOTICE](NOTICE)); previous Apache-2.0 versions retain their earlier license grants. The banner above is an original AI-generated illustration, not a screenshot of the application.
